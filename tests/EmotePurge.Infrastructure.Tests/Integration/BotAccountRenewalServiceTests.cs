@@ -818,8 +818,13 @@ public class BotAccountRenewalServiceTests(PostgresFixture fixture) : IAsyncLife
 
         var firstRotation = Task.Run(() => Sut(pause).SetRenewerSecretAsync(first, Actor));
         await pause.Committed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // The first rotation is committed but has not published: its writer section must still be held, so a second
+        // rotation cannot commit and publish in between. An already cancelled token takes a free gate (fast path) and
+        // throws on a held one; no timing involved. Without the gate this probe enters and the test fails.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _holder.EnterWriterAsync(new CancellationToken(canceled: true)));
+
         var secondRotation = Task.Run(() => Sut().SetRenewerSecretAsync(second, Actor));
-        await Task.WhenAny(secondRotation, Task.Delay(500));
         pause.Release.SetResult();
         await Task.WhenAll(firstRotation, secondRotation);
 
