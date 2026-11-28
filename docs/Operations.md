@@ -2409,19 +2409,22 @@ services:
       BotAccountRenewer__SecretFile: /run/secrets/renewer_secret
     secrets: [renewer_secret]
     volumes:
-      - renewer-data:/data        # the only writable mount: session.json and incoming.json
+      - ./renewer-data:/data      # the only writable mount: session.json and incoming.json; owned by uid 999, see below
     networks: [renewer-net]       # an own network; block private address ranges for it at the host firewall
 
 secrets:
   renewer_secret:
-    file: ./renewer_secret.txt    # mode 600, one line, see step 4
-
-volumes:
-  renewer-data:
+    file: ./renewer_secret.txt    # one line, owned by uid 999 with mode 400, see step 4
 
 networks:
   renewer-net:
 ```
+
+**The container runs as uid/gid 999**, and a bind mount or a file secret keeps the owner and mode of the host. Prepare the
+host once, as root, before the first start: `install -d -o 999 -g 999 -m 700 renewer-data` (the data directory is
+`renewer-data` next to the compose file), and for the secret file (step 4)
+`chown 999:999 renewer_secret.txt && chmod 400 renewer_secret.txt`. A file that uid 999 cannot read stops the renewer at
+start (secret) or is never adopted (cookie file).
 
 The seccomp profile is Playwright's published profile plus `chroot`; it is what lets the Chromium sandbox start under
 `cap_drop: ALL` (the sandbox is **on**, never `--no-sandbox`). The container runs as a non-root user with a read-only
@@ -2443,8 +2446,9 @@ browser you started by hand, on a machine you are sitting at (not the renewer ho
 4. Close the browser and **delete the data directory**. The exported session now belongs to the renewer alone: never
    open it in a browser again, and never log out of Twitch in any browser with it. A logout there ends the session on
    Twitch's side and the exported file is dead.
-5. Copy the file to the renewer host with `scp` to `incoming.json` in the data volume (never over `session.json`), then
-   **delete it on the helper machine**. The renewer adopts a valid, unchanged-for-a-minute `incoming.json` at the start
+5. Copy the file to the renewer host with `scp` to `renewer-data/incoming.json` (never over `session.json`), fix the owner
+   there (`sudo chown 999:999 renewer-data/incoming.json && sudo chmod 600 renewer-data/incoming.json`; an `scp` as another
+   user leaves a file the container's user cannot read), then **delete it on the helper machine**. The renewer adopts a valid, unchanged-for-a-minute `incoming.json` at the start
    of a tick, never during a run; an invalid one is moved to `incoming.rejected` after ten minutes and a warning is
    logged. Fix the file and copy again.
 
@@ -2454,7 +2458,7 @@ date; a new login produces a new file, an old file is never reused.
 
 **4. Create and set the machine secret.** On any trusted machine: 32 random bytes as unpadded base64url, for example
 `openssl rand 32 | basenc --base64url -w0 | tr -d '='`. Put the value in the renewer's secret file (`renewer_secret.txt`,
-mode 600) and set it on the api side on `/admin/bot-account` (or `PUT /api/admin/bot-account/renewer-secret` with
+`chown 999:999`, `chmod 400`) and set it on the api side on `/admin/bot-account` (or `PUT /api/admin/bot-account/renewer-secret` with
 `{"secret": "<value>"}`); only its hash is stored and no answer or log line carries it. Rotating means setting a new
 value, which closes any open run; the old secret answers 401 from then on. Setting needs all three switches on
 (`BOT_ACCOUNT_ENABLED`, `WISHES_ENABLED`, `BOT_ACCOUNT_RENEWAL_ENABLED`).
