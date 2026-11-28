@@ -2446,11 +2446,14 @@ browser you started by hand, on a machine you are sitting at (not the renewer ho
 4. Close the browser and **delete the data directory**. The exported session now belongs to the renewer alone: never
    open it in a browser again, and never log out of Twitch in any browser with it. A logout there ends the session on
    Twitch's side and the exported file is dead.
-5. Copy the file to the renewer host with `scp` to `renewer-data/incoming.json` (never over `session.json`), fix the owner
-   there (`sudo chown 999:999 renewer-data/incoming.json && sudo chmod 600 renewer-data/incoming.json`; an `scp` as another
-   user leaves a file the container's user cannot read), then **delete it on the helper machine**. The renewer adopts a valid, unchanged-for-a-minute `incoming.json` at the start
-   of a tick, never during a run; an invalid one is moved to `incoming.rejected` after ten minutes and a warning is
-   logged. Fix the file and copy again.
+5. Place the file on the renewer host in two steps, because `renewer-data` belongs to uid 999 (mode 700) and an
+   operator cannot write into it directly. First `scp` it to a private **staging file** in the operator's home on the
+   host, created under `umask 077` (for example `(umask 077; scp <file> host:incoming-staging.json)`, never into
+   `renewer-data` and never over `session.json`). Then, on the host:
+   `sudo install -o 999 -g 999 -m 600 ~/incoming-staging.json renewer-data/incoming.json && shred -u ~/incoming-staging.json`.
+   Finally **delete the original on the helper machine** (`shred -u <file>`). The renewer adopts a valid,
+   unchanged-for-a-minute `incoming.json` at the start of a tick, never during a run; an invalid one is moved to
+   `incoming.rejected` after ten minutes and a warning is logged. Fix the file and place it again the same way.
 
 There is **no gliding**: Twitch ends the session at a fixed date, about 180 days after the login. The renewer reports
 that date, and the api alarm `twitch_session_ending` (below) fires 30 days before it. Run the helper again before the
@@ -2497,7 +2500,7 @@ host being reachable:
    (after step 3 if it was unreachable). Then the switches may go off.
 
 **Signing in again** (after the Twitch session ended, or after an incident, and only after step 6): a new session with the
-helper, the file into `incoming.json`, a new machine secret, a new token with `PUT /token`, kill switch off, "Renew now"
+helper, the file into `incoming.json` (staging file and `sudo install`, step 5 of "Win the cookie file"), a new machine secret, a new token with `PUT /token`, kill switch off, "Renew now"
 as the trial.
 
 **Rollback (c): take back only the renewer.** Stop the container on its host, revoke the machine secret (`DELETE
