@@ -22,12 +22,17 @@ public static class RenewerBrowserPolicy
 
     /// <summary>
     /// Chromium's resolver rules, built from <see cref="AllowedHosts"/> and <see cref="AllowedSubdomainParent"/>: every
-    /// host resolves to nothing except the allowed ones. This is the layer that sees every destination: Playwright's route
-    /// handler is called only for the first address of a redirect chain, so a redirect hop, a WebSocket or anything else
-    /// that bypasses routing would otherwise reach any host. The same syntax Playwright itself uses for a SOCKS proxy.
+    /// host resolves to nothing except the allowed ones. This governs name resolution: Playwright's route handler is called
+    /// only for the first address of a redirect chain, but a redirect hop, a WebSocket or an IP literal still needs the
+    /// resolver, and an off-list name or an IP literal fails there. An <c>http</c> hop to an allowed host is not stopped
+    /// here; the main-frame check catches it and ends the run as <c>unexpected_page</c>. WebRTC UDP bypasses the resolver
+    /// and is closed by <see cref="WebRtcPolicyArgument"/>. The same syntax Playwright itself uses for a SOCKS proxy.
     /// </summary>
     public static readonly string HostResolverRules =
         "MAP * ~NOTFOUND , " + string.Join(" , ", AllowedHosts.Append("*." + AllowedSubdomainParent).Select(host => "EXCLUDE " + host));
+
+    /// <summary>Closes WebRTC's UDP path (no proxy is configured, so no UDP is allowed); the resolver rules do not see it.</summary>
+    public const string WebRtcPolicyArgument = "--force-webrtc-ip-handling-policy=disable_non_proxied_udp";
 
     private static readonly string[] NetworkFailurePrefixes =
     [
@@ -42,8 +47,8 @@ public static class RenewerBrowserPolicy
     /// <summary>
     /// Launch options: headless shell, <b>sandbox on</b> (Playwright's default is off; in the container it runs under the
     /// seccomp profile of the image, see the Dockerfile), and an environment of only <c>HOME</c> and <c>TMPDIR</c>
-    /// (Playwright's default is the driver's whole environment). One fixed argument, the resolver rules built from the host
-    /// list (<see cref="HostResolverRules"/>), and nothing else, so neither a secret nor <c>--no-sandbox</c> can reach the
+    /// (Playwright's default is the driver's whole environment). Two fixed arguments, the resolver rules built from the host
+    /// list (<see cref="HostResolverRules"/>) and the WebRTC policy (<see cref="WebRtcPolicyArgument"/>), and nothing else, so neither a secret nor <c>--no-sandbox</c> can reach the
     /// command line.
     /// </summary>
     public static BrowserTypeLaunchOptions LaunchOptions(string temporaryDirectory) => new()
@@ -55,7 +60,7 @@ public static class RenewerBrowserPolicy
             ["HOME"] = temporaryDirectory,
             ["TMPDIR"] = temporaryDirectory,
         },
-        Args = ["--host-resolver-rules=" + HostResolverRules],
+        Args = ["--host-resolver-rules=" + HostResolverRules, WebRtcPolicyArgument],
         Timeout = 30_000,
     };
 
@@ -136,12 +141,15 @@ public static class RenewerBrowserPolicy
     /// <summary>
     /// Whether a failed request means the browser's shared memory is full: a script, document or fetch request that failed
     /// with <c>net::ERR_INSUFFICIENT_RESOURCES</c> (images, fonts and media are aborted by the host list anyway). Any host:
-    /// the cause is local, whatever the address.
+    /// the cause is local, whatever the address. Decided when the request fails: only once the callback page has been
+    /// reached or when the failed request is itself a main-frame navigation, so a start-page script that fails earlier
+    /// does not end a run that could still succeed.
     /// </summary>
-    public static bool IsOutOfSharedMemory(string resourceType, string? errorText) =>
+    public static bool IsOutOfSharedMemory(string resourceType, string? errorText, bool callbackSeen, bool isMainFrameNavigation) =>
         errorText is not null
         && errorText.Contains("ERR_INSUFFICIENT_RESOURCES", StringComparison.Ordinal)
-        && (resourceType is "script" or "document" or "fetch" or "xhr");
+        && (resourceType is "script" or "document" or "fetch" or "xhr")
+        && (callbackSeen || isMainFrameNavigation);
 
     internal static string MajorVersion(string browserVersion)
     {

@@ -18,7 +18,7 @@ public class RenewerBrowserPolicyTests
         Assert.True(options.ChromiumSandbox);
         Assert.Equal(["HOME", "TMPDIR"], options.Env!.Select(p => p.Key).Order(StringComparer.Ordinal));
         Assert.All(options.Env!, p => Assert.Equal("/tmp", p.Value));
-        Assert.Equal(["--host-resolver-rules=" + RenewerBrowserPolicy.HostResolverRules], options.Args!);
+        Assert.Equal(["--host-resolver-rules=" + RenewerBrowserPolicy.HostResolverRules, "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"], options.Args!);
         Assert.Null(options.ExecutablePath);
         Assert.Null(options.Channel);
         Assert.Null(options.TracesDir);
@@ -176,14 +176,19 @@ public class RenewerBrowserPolicyTests
     }
 
     [Theory]
-    [InlineData("script", "net::ERR_INSUFFICIENT_RESOURCES", true)]
-    [InlineData("document", "net::ERR_INSUFFICIENT_RESOURCES", true)]
-    [InlineData("fetch", "net::ERR_INSUFFICIENT_RESOURCES", true)]
-    [InlineData("image", "net::ERR_INSUFFICIENT_RESOURCES", false)]
-    [InlineData("script", "net::ERR_NAME_NOT_RESOLVED", false)]
-    [InlineData("script", null, false)]
-    public void IsOutOfSharedMemory_NeedsTheErrorOnARelevantResource(string resourceType, string? error, bool expected)
+    [InlineData("script", "net::ERR_INSUFFICIENT_RESOURCES", true, false, true)]
+    [InlineData("document", "net::ERR_INSUFFICIENT_RESOURCES", true, false, true)]
+    [InlineData("fetch", "net::ERR_INSUFFICIENT_RESOURCES", true, false, true)]
+    [InlineData("script", "net::ERR_INSUFFICIENT_RESOURCES", false, false, false)]
+    [InlineData("fetch", "net::ERR_INSUFFICIENT_RESOURCES", false, false, false)]
+    [InlineData("document", "net::ERR_INSUFFICIENT_RESOURCES", false, true, true)]
+    [InlineData("image", "net::ERR_INSUFFICIENT_RESOURCES", true, false, false)]
+    [InlineData("script", "net::ERR_NAME_NOT_RESOLVED", true, true, false)]
+    [InlineData("script", "net::ERR_FAILED", true, true, false)]
+    [InlineData("script", "net::ERR_ABORTED", true, true, false)]
+    [InlineData("script", null, true, true, false)]
+    public void IsOutOfSharedMemory_NeedsTheErrorAndTheCallbackOrANavigation(string resourceType, string? error, bool callbackSeen, bool mainFrameNavigation, bool expected)
     {
-        Assert.Equal(expected, RenewerBrowserPolicy.IsOutOfSharedMemory(resourceType, error));
+        Assert.Equal(expected, RenewerBrowserPolicy.IsOutOfSharedMemory(resourceType, error, callbackSeen, mainFrameNavigation));
     }
 }

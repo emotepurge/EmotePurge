@@ -227,7 +227,8 @@ internal sealed partial class PlaywrightTwitchSessionLoginDriver(ILogger<Playwri
         };
         page.RequestFailed += (_, request) =>
         {
-            if (RenewerBrowserPolicy.IsOutOfSharedMemory(request.ResourceType, request.Failure))
+            if (RenewerBrowserPolicy.IsOutOfSharedMemory(
+                    request.ResourceType, request.Failure, trace.CallbackSeen, request.IsNavigationRequest && request.Frame.ParentFrame is null))
             {
                 trace.OutOfSharedMemory = true;
             }
