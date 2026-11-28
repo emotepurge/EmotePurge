@@ -309,6 +309,11 @@ public sealed class BotAccountRunner(
             }
 
             opened = new OpenedToken(token, row.CredentialVersion, row.IdentityVersion);
+
+            // A new seal is used only after this runner verified it: a renewal swap books valid without the worker's own
+            // check, so an unclear first users.me (timeout, unavailable) keeps the token unusable instead of letting the
+            // wish part use it unverified. The row stays valid; nothing falls back.
+            reverifyRequested = true;
         }
 
         var due = BotAccountTokenUpkeepPolicy.IsVerificationDue(

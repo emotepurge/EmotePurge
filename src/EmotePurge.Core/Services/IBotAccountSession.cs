@@ -29,8 +29,9 @@ public interface IBotAccountSession
     /// <summary>
     /// Whether <see cref="Token"/> may be used for a 7TV call now (#487 plan 2.5, 2.8; Revision 6c K6c-5): it is set and
     /// no verification is outstanding. One is outstanding after every acquisition of the lock (a new runner uses the token
-    /// only after its own successful verification) and after <see cref="ReportUnauthorized"/>; only a verification that
-    /// was booked clears it. A verification that ends in <c>Timeout</c> or <c>Unavailable</c>, or that the kill switch or
+    /// only after its own successful verification), after the runner opened the seal of a new <c>CredentialVersion</c> (a
+    /// token set or a renewal swap) and after <see cref="ReportUnauthorized"/>; only a verification that was booked clears
+    /// it. A verification that ends in <c>Timeout</c> or <c>Unavailable</c>, or that the kill switch or
     /// a pause holds, leaves it outstanding, across passes. Read live: it turns false within the pass the moment
     /// <see cref="ReportUnauthorized"/> is called. It is also false for the rest of the pass once the pass has seen a 429
     /// (the runner's own verification, or any <see cref="PauseAsync"/>, booked or not; Revision 6e K6e-6), however short

@@ -526,6 +526,41 @@ public class BotAccountRunnerTests(PostgresFixture fixture) : IAsyncLifetime
         Assert.Empty(await TokenStateAuditsAsync());
     }
 
+    // Fix round 2 (arbiter finding 1): the swapped-in token is used only after the runner's own verification. An unclear
+    // first users.me keeps it unusable while the row stays valid (no fallback, no audit); the next booked check releases it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ASwap_WithAnUnclearFirstVerification_IsNotUsable_UntilItsOwnCheckIsBooked(bool timeout)
+    {
+        var tokenA = Jwt(Now.AddDays(30), "a");
+        var tokenB = Jwt(Now.AddDays(60), "b");
+        await SeedAsync(BotAccountStatus.Valid, tokenA, Now.AddDays(30), lastVerifiedAtUtc: Now.AddHours(-1), lastVerifiedCredentialVersion: 1, botSevenTvUserId: "bot-a");
+        var unclear = SevenTvWriteResult<string>.Failed(timeout ? SevenTvWriteResult.Timeout() : SevenTvWriteResult.Unavailable());
+        var client = Substitute.For<ISevenTvWriteClient>();
+        client.VerifyAsync(tokenA, Arg.Any<CancellationToken>()).Returns(SevenTvWriteResult<string>.Ok("bot-a"));
+        client.VerifyAsync(tokenB, Arg.Any<CancellationToken>()).Returns(unclear, SevenTvWriteResult<string>.Ok("bot-a"));
+        var (runner, pass) = CreateRunner(client);
+        await runner.RunPassAsync();
+        Assert.True(pass.Sessions[^1].TokenUsable);
+
+        await SwapAsync(tokenB, Now.AddDays(60));
+        await runner.RunPassAsync();
+
+        Assert.Equal(tokenB, pass.Sessions[^1].Token);
+        Assert.False(pass.Sessions[^1].TokenUsable);
+        var row = await ReadRowAsync();
+        Assert.Equal(BotAccountStatus.Valid, row.Status);
+        Assert.Equal(1, row.LastVerifiedCredentialVersion);
+
+        await runner.RunPassAsync();
+
+        await client.Received(2).VerifyAsync(tokenB, Arg.Any<CancellationToken>());
+        Assert.True(pass.Sessions[^1].TokenUsable);
+        Assert.Equal(2, (await ReadRowAsync()).LastVerifiedCredentialVersion);
+        Assert.Empty(await TokenStateAuditsAsync());
+    }
+
     [Fact]
     public async Task ASwap_WhoseTokenIsUnauthorized_IsInvalid()
     {
