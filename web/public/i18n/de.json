@@ -1115,6 +1115,69 @@
         "queueConfirms": "Warten auf Bestätigung",
         "queueRemovals": "Warten aufs Entfernen",
         "openRepairChecks": "Offene Reparaturprüfungen"
+      },
+      "alertReasons": {
+        "heading": "Alarm: Diese Punkte brauchen Aufmerksamkeit",
+        "token_expiring": "Das Bot-Token läuft in weniger als 7 Tagen ab.",
+        "token_unverified": "Das aktuelle Token wurde seit über 15 Minuten nicht geprüft.",
+        "renewal_overdue": "Die Erneuerung ist seit über 24 Stunden überfällig.",
+        "renewal_failed": "Die automatische Erneuerung scheitert.",
+        "twitch_session_ending": "Die Twitch-Sitzung des Erneuerers endet bald oder ist verloren.",
+        "renewer_silent": "Der Erneuerer meldet sich nicht mehr."
+      },
+      "renewal": {
+        "heading": "Erneuerung",
+        "lastRun": "Letzter Lauf",
+        "nextAttempt": "Nächster Versuch",
+        "session": "Twitch-Sitzung (gemeldet)",
+        "renewerSeen": "Lebenszeichen des Erneuerers",
+        "verified": "Geprüfte Version",
+        "verification": {
+          "verified": "Version {{current}} ist geprüft",
+          "pending": "Geprüft: Version {{verified}}, aktuell: Version {{current}} (noch nicht geprüft)",
+          "none": "Kein Token"
+        },
+        "help": "Der Erneuerer holt ein frisches Token, sobald die Frist naht. Du kannst den Lauf vorziehen.",
+        "pending": "Ein Lauf ist angefragt oder läuft gerade.",
+        "unavailable": "Die automatische Erneuerung ist abgeschaltet.",
+        "renewNow": "Jetzt erneuern",
+        "requested": "Erneuerung angefragt. Der Erneuerer nimmt sie mit dem nächsten Takt auf.",
+        "outcome": {
+          "succeeded": "Erfolgreich",
+          "run_revoked": "Zurückgezogen (Geheimnis geändert oder widerrufen)",
+          "twitch_login_required": "Twitch-Anmeldung nötig",
+          "consent_required": "Zustimmung bei 7TV nötig",
+          "challenge_required": "Twitch verlangt eine Bestätigung",
+          "identity_mismatch": "Token gehört zu einem anderen Konto",
+          "key_mismatch": "Token mit fremdem Schlüssel signiert",
+          "navigation_timeout": "Zeitüberschreitung bei der Anmeldung",
+          "callback_without_token": "Rückleitung ohne Token",
+          "unexpected_page": "Unerwartete Seite",
+          "unavailable": "7TV oder Twitch nicht erreichbar",
+          "run_interrupted": "Lauf abgebrochen",
+          "swap_rejected": "Neues Token abgelehnt"
+        },
+        "sessionState": {
+          "valid": "Gültig",
+          "malformed": "Unlesbar",
+          "lost": "Verloren"
+        }
+      },
+      "renewerSecret": {
+        "heading": "Maschinengeheimnis",
+        "help": "Damit meldet sich der Erneuerer bei der Api an: 43 Zeichen Base64url. Gespeichert wird nur ein Hash; das Feld wird nach dem Senden geleert.",
+        "setSince": "Gesetzt seit",
+        "label": "Maschinengeheimnis",
+        "set": "Geheimnis setzen",
+        "replace": "Geheimnis ersetzen",
+        "saved": "Geheimnis gespeichert. Ein offener Lauf wurde beendet.",
+        "revoke": {
+          "button": "Geheimnis widerrufen",
+          "title": "Maschinengeheimnis widerrufen",
+          "message": "Der Erneuerer kann sich danach nicht mehr anmelden; ein offener Lauf wird beendet.",
+          "inputLabel": "Zum Bestätigen {{text}} eintippen",
+          "confirm": "Widerrufen"
+        }
       }
     }
   },

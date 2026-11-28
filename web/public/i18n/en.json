@@ -1115,6 +1115,69 @@
         "queueConfirms": "Waiting to confirm",
         "queueRemovals": "Waiting to remove",
         "openRepairChecks": "Open repair checks"
+      },
+      "alertReasons": {
+        "heading": "Alarm: these need attention",
+        "token_expiring": "The bot token expires in under 7 days.",
+        "token_unverified": "The current token has not been verified for over 15 minutes.",
+        "renewal_overdue": "The renewal is overdue by more than 24 hours.",
+        "renewal_failed": "The automatic renewal is failing.",
+        "twitch_session_ending": "The renewer's Twitch session is ending soon or lost.",
+        "renewer_silent": "The renewer has stopped reporting."
+      },
+      "renewal": {
+        "heading": "Renewal",
+        "lastRun": "Last run",
+        "nextAttempt": "Next attempt",
+        "session": "Twitch session (reported)",
+        "renewerSeen": "Renewer last seen",
+        "verified": "Verified version",
+        "verification": {
+          "verified": "Version {{current}} is verified",
+          "pending": "Verified: version {{verified}}, current: version {{current}} (not verified yet)",
+          "none": "No token"
+        },
+        "help": "The renewer fetches a fresh token as the deadline nears. You can bring a run forward.",
+        "pending": "A run is requested or in progress.",
+        "unavailable": "Automatic renewal is switched off.",
+        "renewNow": "Renew now",
+        "requested": "Renewal requested. The renewer picks it up with its next tick.",
+        "outcome": {
+          "succeeded": "Succeeded",
+          "run_revoked": "Withdrawn (secret changed or revoked)",
+          "twitch_login_required": "Twitch login required",
+          "consent_required": "7TV consent required",
+          "challenge_required": "Twitch asks for a challenge",
+          "identity_mismatch": "Token belongs to another account",
+          "key_mismatch": "Token signed with a foreign key",
+          "navigation_timeout": "Login timed out",
+          "callback_without_token": "Redirect without a token",
+          "unexpected_page": "Unexpected page",
+          "unavailable": "7TV or Twitch unreachable",
+          "run_interrupted": "Run interrupted",
+          "swap_rejected": "New token rejected"
+        },
+        "sessionState": {
+          "valid": "Valid",
+          "malformed": "Unreadable",
+          "lost": "Lost"
+        }
+      },
+      "renewerSecret": {
+        "heading": "Machine secret",
+        "help": "The renewer signs in to the Api with it: 43 base64url characters. Only a hash is stored; the field is emptied after sending.",
+        "setSince": "Set since",
+        "label": "Machine secret",
+        "set": "Set secret",
+        "replace": "Replace secret",
+        "saved": "Secret saved. An open run was ended.",
+        "revoke": {
+          "button": "Revoke secret",
+          "title": "Revoke the machine secret",
+          "message": "The renewer can no longer sign in afterwards; an open run is ended.",
+          "inputLabel": "Type {{text}} to confirm",
+          "confirm": "Revoke"
+        }
       }
     }
   },

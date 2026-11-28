@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { BotAccountState } from '../../core/admin/admin.model';
-import { botTokenExpiryNotice, botTokenStatus, canSubmitBotToken } from './admin-bot-account-view';
+import {
+  botCredentialVerification,
+  botTokenExpiryNotice,
+  botTokenStatus,
+  canRequestRenewal,
+  canSubmitBotToken,
+  canSubmitRenewerSecret,
+} from './admin-bot-account-view';
 
 function state(overrides: Partial<BotAccountState>): BotAccountState {
   return {
@@ -14,6 +21,23 @@ function state(overrides: Partial<BotAccountState>): BotAccountState {
     lastErrorCode: null,
     killSwitch: false,
     pausedUntilUtc: null,
+    renewal: {
+      available: true,
+      requestedAtUtc: null,
+      runStartedAtUtc: null,
+      lastRunOutcome: null,
+      lastSucceededAtUtc: null,
+      lastErrorCode: null,
+      failureCount: 0,
+      nextAttemptAtUtc: null,
+      sessionState: null,
+      sessionExpiresAtUtc: null,
+      renewerSeenAtUtc: null,
+      secretSetAtUtc: null,
+      verifiedCredentialVersion: 1,
+      credentialVersion: 1,
+    },
+    alertReasons: [],
     wishes: {
       queue: { adds: 0, confirms: 0, removals: 0 },
       botChannels: 0,
@@ -82,5 +106,50 @@ describe('canSubmitBotToken', () => {
 
   it('unlocks with a value and no request', () => {
     expect(canSubmitBotToken('a.b.c', false)).toBe(true);
+  });
+});
+
+describe('canSubmitRenewerSecret', () => {
+  it('is locked while the field is empty or only whitespace', () => {
+    expect(canSubmitRenewerSecret('', false, true)).toBe(false);
+    expect(canSubmitRenewerSecret('   ', false, true)).toBe(false);
+    expect(canSubmitRenewerSecret('abc', false, true)).toBe(true);
+  });
+
+  it('is locked while a request is in flight or renewal is not available', () => {
+    expect(canSubmitRenewerSecret('abc', true, true)).toBe(false);
+    expect(canSubmitRenewerSecret('abc', false, false)).toBe(false);
+  });
+});
+
+describe('canRequestRenewal', () => {
+  it('is offered only when available, a token exists and no request or run is open', () => {
+    const open = state({});
+    expect(canRequestRenewal(open, open.renewal, false)).toBe(true);
+    expect(canRequestRenewal(open, open.renewal, true)).toBe(false);
+    expect(canRequestRenewal(open, { ...open.renewal, available: false }, false)).toBe(false);
+    expect(
+      canRequestRenewal(open, { ...open.renewal, requestedAtUtc: '2026-11-28T10:00:00Z' }, false),
+    ).toBe(false);
+    expect(
+      canRequestRenewal(open, { ...open.renewal, runStartedAtUtc: '2026-11-28T10:00:00Z' }, false),
+    ).toBe(false);
+    const none = state({ tokenPresent: false });
+    expect(canRequestRenewal(none, none.renewal, false)).toBe(false);
+  });
+});
+
+describe('botCredentialVerification', () => {
+  it('compares the verified with the current credential version', () => {
+    const base = state({});
+    expect(botCredentialVerification(base, base.renewal)).toBe('verified');
+    expect(botCredentialVerification(base, { ...base.renewal, credentialVersion: 2 })).toBe(
+      'pending',
+    );
+    expect(
+      botCredentialVerification(base, { ...base.renewal, verifiedCredentialVersion: null }),
+    ).toBe('pending');
+    const none = state({ tokenPresent: false });
+    expect(botCredentialVerification(none, none.renewal)).toBe('none');
   });
 });
