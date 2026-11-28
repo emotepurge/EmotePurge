@@ -69,12 +69,7 @@ export function canRequestRenewal(
   renewal: BotAccountRenewal,
   busy: boolean,
 ): boolean {
-  return (
-    !busy &&
-    renewal.available &&
-    state.tokenPresent &&
-    !renewal.runStartedAtUtc
-  );
+  return !busy && renewal.available && state.tokenPresent && !renewal.runStartedAtUtc;
 }
 
 /** The send button of the machine secret: locked while empty (whitespace only counts as empty), a
