@@ -252,7 +252,6 @@ services:
     security_opt:
       - no-new-privileges:true
       - seccomp=./src/EmotePurge.BotAccountRenewer/seccomp-chromium.json
-    pids_limit: 256
     # Same value as the memory limit: no swap on top, so the cap is a real 1 GB.
     memswap_limit: 1g
     deploy:
@@ -260,6 +259,7 @@ services:
         limits:
           cpus: "1.0"
           memory: 1G
+          pids: 256
     environment:
       # Its own switch: off = one log line, no tick, no browser.
       - BotAccountRenewer__Enabled=${BOT_ACCOUNT_RENEWER_ENABLED:-false}
