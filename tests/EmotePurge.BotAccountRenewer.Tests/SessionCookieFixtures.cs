@@ -7,6 +7,12 @@ namespace EmotePurge.BotAccountRenewer.Tests;
 // Fixed cookies() lists in Playwright's shape. Every value is a placeholder; none is a real session.
 internal static class SessionCookieFixtures
 {
+    /// <summary>True when file modes cannot lock this process out (Windows, or root): permission tests skip then.</summary>
+    public static bool CannotLockOut => OperatingSystem.IsWindows() || geteuid() == 0;
+
+    [System.Runtime.InteropServices.DllImport("libc")]
+    private static extern uint geteuid();
+
     public static readonly DateTime Now = new(2026, 11, 28, 12, 0, 0, DateTimeKind.Utc);
 
     public static readonly DateTime PersistentExpiry = new(2027, 5, 23, 15, 48, 1, DateTimeKind.Utc);

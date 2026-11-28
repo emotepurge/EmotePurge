@@ -269,6 +269,25 @@ public sealed class RenewalCycleTests : IDisposable
     }
 
     [Fact]
+    public async Task UnreadableIncoming_AfterTenMinutes_IsMovedAside_AndTheTickStillRuns()
+    {
+        if (OperatingSystem.IsWindows() || CannotLockOut)
+        {
+            return;
+        }
+
+        await File.WriteAllBytesAsync(Active, ValidFile());
+        await File.WriteAllTextAsync(Incoming, "{}");
+        File.SetLastWriteTimeUtc(Incoming, Now.AddMinutes(-10));
+        File.SetUnixFileMode(Incoming, UnixFileMode.None);
+
+        await _cycle.RunOnceAsync();
+
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(Incoming)!, FileBotAccountCookieStore.RejectedFileName)));
+        Assert.Equal("valid", Assert.Single(_api.TickCalls).State);
+    }
+
+    [Fact]
     public async Task RequiredCookieGoneAfterTheRun_ReportsTokenAndLostInOneReport()
     {
         await File.WriteAllBytesAsync(Active, ValidFile());

@@ -276,6 +276,9 @@ public sealed partial class BotAccountRenewalCycle : IBotAccountRenewalCycle
             case BotAccountIncomingOutcome.Rejected:
                 LogIncomingRejected(incoming.Problem?.ToString() ?? "unknown");
                 break;
+            case BotAccountIncomingOutcome.RejectFailed:
+                LogThrottled("incoming", incoming.Problem?.ToString() ?? "unknown", () => LogIncomingRejectFailed(incoming.Problem?.ToString() ?? "unknown"));
+                break;
         }
     }
 
@@ -308,6 +311,9 @@ public sealed partial class BotAccountRenewalCycle : IBotAccountRenewalCycle
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Incoming session file rejected ({Problem}): moved to incoming.rejected; the active file is unchanged.")]
     private partial void LogIncomingRejected(string problem);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Incoming session file is invalid ({Problem}) and cannot be moved to incoming.rejected: left in place, the active file is unchanged; fix or remove incoming.json.")]
+    private partial void LogIncomingRejectFailed(string problem);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Session file is {SessionState} ({Problem}): no run until a valid file arrives in incoming.json.")]
     private partial void LogSessionNotValid(string sessionState, string problem);

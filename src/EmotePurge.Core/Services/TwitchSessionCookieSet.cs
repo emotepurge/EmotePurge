@@ -370,6 +370,9 @@ public enum TwitchSessionFileProblem
     RequiredDuplicate,
     RequiredEmpty,
     RequiredExpired,
+
+    /// <summary>The file exists but cannot be read (permissions, I/O error); treated like an invalid file.</summary>
+    Unreadable,
 }
 
 /// <summary>What <see cref="TwitchSessionCookieSet.Parse"/> found.</summary>

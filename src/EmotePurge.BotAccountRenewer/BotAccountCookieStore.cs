@@ -69,6 +69,9 @@ public enum BotAccountIncomingOutcome
 
     /// <summary>An invalid incoming file older than ten minutes, renamed to <c>incoming.rejected</c>.</summary>
     Rejected,
+
+    /// <summary>An invalid incoming file older than ten minutes that could not be renamed either; left in place.</summary>
+    RejectFailed,
 }
 
 /// <summary>What <see cref="IBotAccountCookieStore.AdoptIncomingAsync"/> did, with the form problem of an invalid file.</summary>
@@ -108,14 +111,29 @@ public sealed class FileBotAccountCookieStore(IOptions<BotAccountRenewerOptions>
 
     public async Task<BotAccountIncomingResult> AdoptIncomingAsync(CancellationToken cancellationToken = default)
     {
-        if (await TryReadBytesAsync(IncomingPath, cancellationToken) is not { } bytes)
+        byte[]? bytes;
+        var unreadable = false;
+        try
+        {
+            bytes = await TryReadBytesAsync(IncomingPath, cancellationToken);
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+        {
+            // An unreadable incoming file is an invalid one: it must never stop the tick (the active file is untouched).
+            bytes = null;
+            unreadable = true;
+        }
+
+        if (bytes is null && !unreadable)
         {
             return new BotAccountIncomingResult(BotAccountIncomingOutcome.None);
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var age = now - File.GetLastWriteTimeUtc(IncomingPath);
-        var check = TwitchSessionCookieSet.Parse(bytes, now);
+        var check = unreadable
+            ? TwitchSessionFileReadResult.Malformed(TwitchSessionFileProblem.Unreadable)
+            : TwitchSessionCookieSet.Parse(bytes!, now);
         if (check.State != TwitchSessionFileState.Valid)
         {
             if (age < IncomingRejectAfter)
@@ -123,7 +141,15 @@ public sealed class FileBotAccountCookieStore(IOptions<BotAccountRenewerOptions>
                 return new BotAccountIncomingResult(BotAccountIncomingOutcome.InvalidWaiting, check.Problem);
             }
 
-            File.Move(IncomingPath, RejectedPath, overwrite: true);
+            try
+            {
+                File.Move(IncomingPath, RejectedPath, overwrite: true);
+            }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+            {
+                return new BotAccountIncomingResult(BotAccountIncomingOutcome.RejectFailed, check.Problem);
+            }
+
             return new BotAccountIncomingResult(BotAccountIncomingOutcome.Rejected, check.Problem);
         }
 

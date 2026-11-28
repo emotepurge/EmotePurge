@@ -130,6 +130,60 @@ public sealed class FileBotAccountCookieStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task UnreadableIncoming_IsTreatedAsInvalid_AndMovedAsideAfterTenMinutes()
+    {
+        if (OperatingSystem.IsWindows() || CannotLockOut)
+        {
+            return; // a file mode cannot lock out root; skipped cleanly
+        }
+
+        await File.WriteAllBytesAsync(Active, ValidFile());
+        var before = await File.ReadAllBytesAsync(Active);
+        await DropIncomingAsync(PlainList(Persistent()), age: TimeSpan.FromMinutes(9));
+        File.SetUnixFileMode(Incoming, UnixFileMode.None);
+
+        var young = await _store.AdoptIncomingAsync();
+        Assert.Equal(BotAccountIncomingOutcome.InvalidWaiting, young.Outcome);
+        Assert.Equal(TwitchSessionFileProblem.Unreadable, young.Problem);
+
+        File.SetLastWriteTimeUtc(Incoming, Now.AddMinutes(-10));
+        var old = await _store.AdoptIncomingAsync();
+
+        Assert.Equal(BotAccountIncomingOutcome.Rejected, old.Outcome);
+        Assert.Equal(TwitchSessionFileProblem.Unreadable, old.Problem);
+        Assert.False(File.Exists(Incoming));
+        Assert.True(File.Exists(Rejected));
+        Assert.Equal(before, await File.ReadAllBytesAsync(Active));
+    }
+
+    [Fact]
+    public async Task UnreadableAndUnmovableIncoming_DoesNotThrow_AndLeavesTheActiveFileAlone()
+    {
+        if (OperatingSystem.IsWindows() || CannotLockOut)
+        {
+            return; // permissions cannot lock out root; skipped cleanly
+        }
+
+        await File.WriteAllBytesAsync(Active, ValidFile());
+        var before = await File.ReadAllBytesAsync(Active);
+        await DropIncomingAsync(PlainList(Persistent()), age: TimeSpan.FromMinutes(10));
+        File.SetUnixFileMode(Incoming, UnixFileMode.None);
+        File.SetUnixFileMode(_directory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var result = await _store.AdoptIncomingAsync();
+
+            Assert.Equal(BotAccountIncomingOutcome.RejectFailed, result.Outcome);
+            Assert.Equal(TwitchSessionFileProblem.Unreadable, result.Problem);
+            Assert.Equal(before, await File.ReadAllBytesAsync(Active));
+        }
+        finally
+        {
+            File.SetUnixFileMode(_directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
     public async Task WriteBack_UnchangedFile_WritesAtomically_WithAttributes_AndMode600()
     {
         await File.WriteAllBytesAsync(Active, ValidFile());
