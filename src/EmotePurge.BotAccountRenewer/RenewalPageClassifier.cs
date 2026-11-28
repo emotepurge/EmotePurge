@@ -191,7 +191,9 @@ public sealed record RenewalPageSnapshot(Uri? Location, string? Html, bool Token
 /// <summary>What happened to the main frame's navigations during the run.</summary>
 /// <param name="LocationLoaded">The current document fired its load event.</param>
 /// <param name="CallbackSeen"><c>7tv.app/login/callback</c> was reached.</param>
-/// <param name="BlockedNavigation">The host list aborted a main frame navigation (a redirect off the list).</param>
+/// <param name="BlockedNavigation">A main frame navigation went off the host list: its first address was aborted by the route
+/// handler, or a redirect hop led off the list (the route handler never sees redirect hops; the driver records them from
+/// the request event and Chromium's resolver rules fail them, see <see cref="RenewerBrowserPolicy.HostResolverRules"/>).</param>
 /// <param name="ServerError">A main frame document answered with a 5xx.</param>
 /// <param name="NetworkError">A main frame navigation failed in the network (DNS, connection, TLS).</param>
 /// <param name="BrowserGone">The page crashed or the browser went away before the budget ended (e.g. the memory limit).</param>

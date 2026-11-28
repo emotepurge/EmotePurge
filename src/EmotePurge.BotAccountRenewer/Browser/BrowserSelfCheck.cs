@@ -9,14 +9,21 @@ namespace EmotePurge.BotAccountRenewer.Browser;
 /// suites cannot. (1) The headless shell starts with the sandbox and the renewer's launch options on <c>about:blank</c>,
 /// and every renderer runs in its own user namespace with a seccomp filter, no process carrying <c>--no-sandbox</c>.
 /// (2) A page that never returns is ended by the same budget path as a login run (<see cref="ChromiumSession"/>), and
-/// afterwards no browser process and no zombie is left. No network, no cookie, no secret; Linux only (reads
-/// <c>/proc</c>). Exit code 0 when both hold.
+/// afterwards no browser process and no zombie is left. (3) A navigation to a host off the list fails at Chromium's
+/// resolver (<see cref="RenewerBrowserPolicy.HostResolverRules"/>) without any route handler, i.e. the layer that also
+/// covers redirect hops is active: <c>localhost</c> answers with a name error instead of a refused connection. No network,
+/// no cookie, no secret; Linux only (reads <c>/proc</c>). Exit code 0 when all three hold.
 /// </summary>
 internal static class BrowserSelfCheck
 {
+    // Off the host list and never on the network: without the resolver rules this is a refused connection (a port
+    // Chromium does not block as unsafe, so the outcome tells the two apart).
+    private const string OffListAddress = "https://localhost:8443/";
+
     private static readonly TimeSpan SandboxBudget = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan HangBudget = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan SettleBudget = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan ResolverBudget = TimeSpan.FromSeconds(30);
 
     public static async Task<int> RunAsync(TextWriter output)
     {
@@ -31,12 +38,13 @@ internal static class BrowserSelfCheck
 
         var sandboxOk = await CheckSandboxAsync(output);
         var hangOk = await CheckHangAsync(output);
+        var resolverOk = await CheckResolverAsync(output);
 
         var after = await SettleAsync(before.Alive);
         var leftOk = after.Alive <= before.Alive && after.Zombies == 0;
         await output.WriteLineAsync($"self-check: processes after={after.Alive} zombies={after.Zombies} leftover={(leftOk ? "none" : "PRESENT")}");
 
-        var pass = sandboxOk && hangOk && leftOk;
+        var pass = sandboxOk && hangOk && resolverOk && leftOk;
         await output.WriteLineAsync($"self-check: pass={pass.ToString().ToLowerInvariant()}");
         return pass ? 0 : 1;
     }
@@ -89,6 +97,41 @@ internal static class BrowserSelfCheck
             await output.WriteLineAsync(string.Create(
                 CultureInfo.InvariantCulture, $"self-check: hang ended after {elapsed.TotalSeconds:F1} s by the budget ok={ok.ToString().ToLowerInvariant()}"));
             return ok;
+        }
+    }
+
+    // No route handler here on purpose: only the resolver rules can turn this into a name error.
+    private static async Task<bool> CheckResolverAsync(TextWriter output)
+    {
+        using var budget = new CancellationTokenSource(ResolverBudget);
+        try
+        {
+            await using var session = await ChromiumSession.LaunchAsync(budget.Token);
+            var page = await session.Browser.NewPageAsync();
+            var started = Stopwatch.GetTimestamp();
+            string error;
+            try
+            {
+                await page.GotoAsync(OffListAddress, new PageGotoOptions { Timeout = 10_000 });
+                error = "(loaded)";
+            }
+            catch (PlaywrightException ex)
+            {
+                error = ex.Message.Split('\n', 2)[0];
+            }
+
+            var elapsed = Stopwatch.GetElapsedTime(started);
+            var ok = error.Contains("net::ERR_NAME_NOT_RESOLVED", StringComparison.Ordinal) && elapsed < TimeSpan.FromSeconds(5);
+            var outcome = error.Contains("net::ERR_NAME_NOT_RESOLVED", StringComparison.Ordinal) ? "name not resolved" : error;
+            await output.WriteLineAsync(string.Create(
+                CultureInfo.InvariantCulture,
+                $"self-check: off-list host {new Uri(OffListAddress).Host} -> {outcome} after {elapsed.TotalMilliseconds:F0} ms ok={ok.ToString().ToLowerInvariant()}"));
+            return ok;
+        }
+        catch (Exception ex) when (ex is PlaywrightException or OperationCanceledException or TimeoutException)
+        {
+            await output.WriteLineAsync($"self-check: resolver check failed ({ex.GetType().Name}): {ex.Message.Split('\n', 2)[0]}");
+            return false;
         }
     }
 

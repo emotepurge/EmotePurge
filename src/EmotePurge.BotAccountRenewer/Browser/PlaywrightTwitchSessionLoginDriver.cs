@@ -192,6 +192,16 @@ internal sealed partial class PlaywrightTwitchSessionLoginDriver(ILogger<Playwri
             }
         };
         page.Load += (_, _) => trace.LocationLoaded = true;
+
+        // The route handler only sees the first address of a redirect chain; a redirect hop off the list is seen here (the
+        // resolver rules fail it) and counts as the same blocked navigation.
+        page.Request += (_, request) =>
+        {
+            if (request.IsNavigationRequest && request.Frame.ParentFrame is null && !RenewerBrowserPolicy.IsAllowed(request.Url, request.ResourceType))
+            {
+                trace.BlockedNavigation = true;
+            }
+        };
         page.Response += (_, response) =>
         {
             if (response.Request.IsNavigationRequest && response.Frame.ParentFrame is null && response.Status >= 500)
@@ -201,7 +211,8 @@ internal sealed partial class PlaywrightTwitchSessionLoginDriver(ILogger<Playwri
         };
         page.RequestFailed += (_, request) =>
         {
-            if (request.IsNavigationRequest && request.Frame.ParentFrame is null && RenewerBrowserPolicy.IsNetworkFailure(request.Failure))
+            if (request.IsNavigationRequest && request.Frame.ParentFrame is null
+                && RenewerBrowserPolicy.IsNetworkFailureOnAllowedHost(request.Url, request.ResourceType, request.Failure))
             {
                 trace.NetworkError = true;
             }

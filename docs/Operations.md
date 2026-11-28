@@ -2431,7 +2431,8 @@ The seccomp profile is Playwright's published profile plus `chroot`; it is what 
 `cap_drop: ALL` (the sandbox is **on**, never `--no-sandbox`). The container runs as a non-root user with a read-only
 root file system, an empty browser environment and a 1 GB memory limit (a run peaks at roughly 500 to 700 MB). The
 image rebuilds monthly; a Playwright upgrade is its own Dependabot pull request and needs a short live run (the
-`self-check` mode of the image reports whether the sandbox, the user namespace and seccomp are active).
+`self-check` mode of the image reports whether the sandbox, the user namespace and seccomp are active, and whether a
+host off the browser's host list fails at the resolver).
 
 **3. Win the cookie file with the helper.** The image never performs a password login. The helper only **attaches** to a
 browser you started by hand, on a machine you are sitting at (not the renewer host):

@@ -4,12 +4,13 @@ using static EmotePurge.BotAccountRenewer.Tests.SessionCookieFixtures;
 
 namespace EmotePurge.BotAccountRenewer.Tests;
 
-// The browser's fixed settings (spec 18.4, 18.6, G0b): sandbox on, an environment of HOME and TMPDIR only, no argument
-// that could carry a secret or switch the sandbox off, the host list and the aborted resource types.
+// The browser's fixed settings (spec 18.4, 18.6, G0b): sandbox on, an environment of HOME and TMPDIR only, one fixed
+// argument (the resolver rules from the host list) and none that could carry a secret or switch the sandbox off, the host
+// list and the aborted resource types.
 public class RenewerBrowserPolicyTests
 {
     [Fact]
-    public void LaunchOptions_SandboxOn_EmptyEnvironment_NoArguments()
+    public void LaunchOptions_SandboxOn_EmptyEnvironment_OnlyTheResolverRules()
     {
         var options = RenewerBrowserPolicy.LaunchOptions("/tmp");
 
@@ -17,7 +18,7 @@ public class RenewerBrowserPolicyTests
         Assert.True(options.ChromiumSandbox);
         Assert.Equal(["HOME", "TMPDIR"], options.Env!.Select(p => p.Key).Order(StringComparer.Ordinal));
         Assert.All(options.Env!, p => Assert.Equal("/tmp", p.Value));
-        Assert.Empty(options.Args!);
+        Assert.Equal(["--host-resolver-rules=" + RenewerBrowserPolicy.HostResolverRules], options.Args!);
         Assert.Null(options.ExecutablePath);
         Assert.Null(options.Channel);
         Assert.Null(options.TracesDir);
@@ -54,6 +55,50 @@ public class RenewerBrowserPolicyTests
         Assert.Null(options.RecordVideoDir);
         Assert.Null(options.StorageStatePath);
         Assert.Null(options.StorageState);
+    }
+
+    [Fact]
+    public void ResolverRules_MapEveryHostToNothing_ExceptExactlyTheHostList()
+    {
+        var rules = RenewerBrowserPolicy.HostResolverRules.Split(" , ");
+
+        Assert.Equal("MAP * ~NOTFOUND", rules[0]);
+        Assert.All(rules.Skip(1), rule => Assert.StartsWith("EXCLUDE ", rule, StringComparison.Ordinal));
+        var excluded = rules.Skip(1).Select(rule => rule["EXCLUDE ".Length..]).ToList();
+        Assert.Equal(
+            [.. RenewerBrowserPolicy.AllowedHosts, "*." + RenewerBrowserPolicy.AllowedSubdomainParent],
+            excluded);
+        Assert.DoesNotContain(rules, rule => rule.Contains(',', StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("7tv.app")]
+    [InlineData("api.7tv.app")]
+    [InlineData("id.twitch.tv")]
+    [InlineData("www.twitch.tv")]
+    [InlineData("auth.twitch.tv")]
+    [InlineData("assets.twitch.tv")]
+    [InlineData("gql.twitch.tv")]
+    [InlineData("evil7tv.app")]
+    [InlineData("example.com")]
+    public void ResolverRules_AndRouteList_AgreeOnEveryHost(string host)
+    {
+        var excluded = RenewerBrowserPolicy.HostResolverRules.Split(" , ").Skip(1).Select(rule => rule["EXCLUDE ".Length..]);
+        var resolvable = excluded.Any(pattern => pattern.StartsWith("*.", StringComparison.Ordinal)
+            ? host.EndsWith(pattern[1..], StringComparison.Ordinal)
+            : host == pattern);
+
+        Assert.Equal(RenewerBrowserPolicy.IsAllowed($"https://{host}/", "document"), resolvable);
+    }
+
+    [Theory]
+    [InlineData("https://id.twitch.tv/oauth2/authorize", "net::ERR_NAME_NOT_RESOLVED", true)]
+    [InlineData("https://7tv.app/login/callback", "net::ERR_CONNECTION_RESET", true)]
+    [InlineData("https://elsewhere.example/landing", "net::ERR_NAME_NOT_RESOLVED", false)]
+    [InlineData("https://id.twitch.tv/oauth2/authorize", "net::ERR_ABORTED", false)]
+    public void NetworkFailure_CountsOnlyOnAnAllowedHost(string address, string error, bool expected)
+    {
+        Assert.Equal(expected, RenewerBrowserPolicy.IsNetworkFailureOnAllowedHost(address, "document", error));
     }
 
     [Theory]

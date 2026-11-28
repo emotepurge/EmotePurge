@@ -10,12 +10,24 @@ namespace EmotePurge.BotAccountRenewer;
 /// </summary>
 public static class RenewerBrowserPolicy
 {
+    /// <summary>The one domain whose subdomains are allowed as well (e.g. <c>api.7tv.app</c>).</summary>
+    public const string AllowedSubdomainParent = "7tv.app";
+
     /// <summary>
     /// Hosts a request may go to (G0b protocol, R3 "Hosts aller Anfragen"): the success path needs only <c>7tv.app</c>
     /// (with subdomains, e.g. <c>api.7tv.app</c>) and <c>id.twitch.tv</c>; the error markers need the three other Twitch
     /// hosts. Everything else is aborted.
     /// </summary>
     public static readonly IReadOnlyList<string> AllowedHosts = ["7tv.app", "id.twitch.tv", "www.twitch.tv", "auth.twitch.tv", "assets.twitch.tv"];
+
+    /// <summary>
+    /// Chromium's resolver rules, built from <see cref="AllowedHosts"/> and <see cref="AllowedSubdomainParent"/>: every
+    /// host resolves to nothing except the allowed ones. This is the layer that sees every destination: Playwright's route
+    /// handler is called only for the first address of a redirect chain, so a redirect hop, a WebSocket or anything else
+    /// that bypasses routing would otherwise reach any host. The same syntax Playwright itself uses for a SOCKS proxy.
+    /// </summary>
+    public static readonly string HostResolverRules =
+        "MAP * ~NOTFOUND , " + string.Join(" , ", AllowedHosts.Append("*." + AllowedSubdomainParent).Select(host => "EXCLUDE " + host));
 
     private static readonly string[] NetworkFailurePrefixes =
     [
@@ -30,8 +42,9 @@ public static class RenewerBrowserPolicy
     /// <summary>
     /// Launch options: headless shell, <b>sandbox on</b> (Playwright's default is off; in the container it runs under the
     /// seccomp profile of the image, see the Dockerfile), and an environment of only <c>HOME</c> and <c>TMPDIR</c>
-    /// (Playwright's default is the driver's whole environment). No extra arguments, so neither a secret nor
-    /// <c>--no-sandbox</c> can reach the command line.
+    /// (Playwright's default is the driver's whole environment). One fixed argument, the resolver rules built from the host
+    /// list (<see cref="HostResolverRules"/>), and nothing else, so neither a secret nor <c>--no-sandbox</c> can reach the
+    /// command line.
     /// </summary>
     public static BrowserTypeLaunchOptions LaunchOptions(string temporaryDirectory) => new()
     {
@@ -42,7 +55,7 @@ public static class RenewerBrowserPolicy
             ["HOME"] = temporaryDirectory,
             ["TMPDIR"] = temporaryDirectory,
         },
-        Args = [],
+        Args = ["--host-resolver-rules=" + HostResolverRules],
         Timeout = 30_000,
     };
 
@@ -69,7 +82,7 @@ public static class RenewerBrowserPolicy
         }
 
         return uri.Scheme == Uri.UriSchemeHttps
-            && (AllowedHosts.Contains(uri.Host, StringComparer.Ordinal) || uri.Host.EndsWith(".7tv.app", StringComparison.Ordinal));
+            && (AllowedHosts.Contains(uri.Host, StringComparer.Ordinal) || uri.Host.EndsWith("." + AllowedSubdomainParent, StringComparison.Ordinal));
     }
 
     /// <summary>The session cookies in Playwright's form, attributes as stored.</summary>
@@ -112,6 +125,13 @@ public static class RenewerBrowserPolicy
     /// </summary>
     public static bool IsNetworkFailure(string? errorText) =>
         errorText is not null && NetworkFailurePrefixes.Any(p => errorText.Contains(p, StringComparison.Ordinal));
+
+    /// <summary>
+    /// Whether a failed main frame request counts as a network failure: only on an allowed host. Off the list, the
+    /// resolver rules fail the request with a name error on purpose; that is a blocked navigation, not an outage.
+    /// </summary>
+    public static bool IsNetworkFailureOnAllowedHost(string address, string resourceType, string? errorText) =>
+        IsAllowed(address, resourceType) && IsNetworkFailure(errorText);
 
     internal static string MajorVersion(string browserVersion)
     {
