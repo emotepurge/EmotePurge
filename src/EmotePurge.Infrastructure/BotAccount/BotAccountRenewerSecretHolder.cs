@@ -33,6 +33,9 @@ public sealed class BotAccountRenewerSecretHolder
         return new WriterSection(writerGate);
     }
 
+    /// <summary>Whether the writer section is held right now (non-blocking; for tests of the gate).</summary>
+    internal bool IsWriterHeld => writerGate.CurrentCount == 0;
+
     /// <summary>Whether a bearer value's hash is the held one, in constant time.</summary>
     public bool Matches(ReadOnlySpan<byte> presentedHash) => BotAccountRenewerSecret.Matches(presentedHash, hashHex);
 
