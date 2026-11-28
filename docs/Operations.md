@@ -2161,8 +2161,9 @@ route answers 404 anyway) and the worker registers no opener.
 A normal logout at 7TV does **not** invalidate the stored token: the JWT stays valid after a normal logout in another
 session (measured on 2026-11-24). Only "Sign Out Everywhere" at 7TV ends it (the next call answers a real HTTP 401, the
 bot goes to `invalid` and every channel falls back). Use a separate browser profile for the bot account and **close**
-the window instead of logging out of Twitch there; never log out of Twitch normally in the profile an automatic
-renewer would take its cookies from (the renewer is not part of this release).
+the window instead of logging out of Twitch there. With the automatic renewal the same holds for the **Twitch**
+session: the browser profile used to capture the renewer's session is thrown away after the export and never used
+again (see "Automatic token renewal").
 
 ### Configuration
 
@@ -2174,7 +2175,9 @@ renewer would take its cookies from (the renewer is not part of this release).
 | `Auth:AdminTwitchUserIds` (`ADMIN_TWITCH_USER_IDS`) | api and **worker** | The worker needs the same value as the api: a channel activated by a global admin is written by the worker |
 | `BotAccount:WriteDelaySeconds` | both, no compose variable | Minimum gap between two 7TV writes, 0 to 60, default 2 (`BotAccount__WriteDelaySeconds`) |
 | `BotAccount:EditorVisibilitySeconds` | worker, no compose variable | How long a fresh editor invitation may stay invisible in 7TV's editor read before it counts as "not an editor", 60 to 1800, default 300 |
-| `BotAccount:Renewal:*` | api | Reserved for the automatic renewal, which is not part of this release; leave off |
+| `BotAccount:Renewal:Enabled` (`BOT_ACCOUNT_RENEWAL_ENABLED`) | api | Machine route, renewal alarms and "renew now"; default off. Needs `BotAccount:Enabled` and `Wishes:Enabled` as well |
+| `BotAccount:Renewal:LeadDays` | api, no compose variable | Days before expiry at which a renewal is due, 7 to 28, default 21 |
+| `BotAccount:Renewal:SilenceAlertHours` | api, no compose variable | Hours without a sign of life before the renewer counts as silent, 1 to 168, default 26 |
 
 ### Setting, replacing and deleting the token
 
@@ -2185,7 +2188,7 @@ On `/admin/bot-account` (global admins only; the page reads `/api/admin/bot-acco
   worker verifies it in its next pass (within about 30 s, or at once after the nudge) and the status becomes `valid`
   with the account's 7TV id, or `invalid` with a code.
 - **Replace** it the same way, **well before** `exp` (from seven days before, the worker logs one warning per day).
-  Until an automatic renewal exists this is a manual step every 30 days. An expired or invalid token puts every bot
+  Without the automatic renewal (see below) this is a manual step every 30 days. An expired or invalid token puts every bot
   channel into the fallback (see below); nothing is lost.
 - **Replacing with another 7TV account** is allowed but suspends every activated channel with `bot_account_changed`:
   the managers consented to one specific account. A manager has to switch the bot mode off and on again, and the old
@@ -2274,11 +2277,9 @@ The bot **removes only entries it added itself** and can prove it (its own 7TV i
 `addedAt`, and an acknowledged add). It adds at most one repair after a removal that took other aliases of the same
 emote along, and never sends a write twice for an answer it could not read: it resolves by reading the set.
 
-Incident order (the full order for an automatic renewal is spec 18.8): (1) kill switch on; (2 to 4) concern an
-automatic renewer and the Twitch session behind it, not part of this release; (5) "Sign Out Everywhere" at 7TV
-invalidates every bot JWT; (6) a second "Sign Out Everywhere" no earlier than 15 minutes after ending Twitch sessions,
-only relevant when a Twitch session was exposed; (7) delete the token. Re-issuing starts with a new token and ends with
-the kill switch off.
+Incident order without the automatic renewal: (1) kill switch on; (2) "Sign Out Everywhere" at 7TV invalidates every bot
+JWT; (3) delete the token. Re-issuing starts with a new token and ends with the kill switch off. **With the automatic
+renewal the order is different and mandatory**, see "Emergency stop with the renewer" below.
 
 ### Runbook: invitations, repair checks, measurements
 
@@ -2368,6 +2369,139 @@ stays, check the set by hand. An open repair phase is cleared with the evidence 
 with `BotInvitationAttemptAtUtc` is only resolved by a read of the new images with the bot account on; otherwise check
 in 7TV whether the bot became an editor and ask the owner to remove it if needed.
 
+### Automatic token renewal
+
+The renewer is a separate service, `EmotePurge.BotAccountRenewer` (image `ghcr.io/emotepurge/emotepurge-bot-account-renewer`,
+never part of `docker-compose.prod.yml`). Every few minutes it asks the api whether a renewal is due; if so it logs in to
+7TV headlessly with the bot account's **Twitch session** (a cookie file), reads the fresh 7TV JWT and reports it to the api,
+which checks and swaps it in. It has no database, no Redis and no key that opens the token. The write path is as
+unofficial as the rest of the bot: it may stop working without notice, and then the token is replaced by hand as before.
+
+**Trust boundary, stated plainly.** The renewer host holds the Twitch session of the bot account and the machine secret.
+Whoever holds the session acts on Twitch as the bot account and can have 7TV issue any number of bot JWTs until that
+session is ended; a notice at 7TV alone does not end it. The server side (api, production database, backups) never holds
+the session, only the SHA-256 hash of the machine secret. That is why the order of the emergency stop below matters.
+
+**1. Choose the host.** A machine **outside** the internet-facing server: a home server, a NAS, a small VM. It needs
+Docker, outbound internet and nothing else; the api is only called outbound over https. The host must not be the machine
+that runs the stack, and not a CI runner. Do not publish the renewer's data volume or the container to the network.
+
+**2. Isolation.** The shipped container settings are the minimum, and an example compose service (adjust paths and the
+address) is:
+
+```yaml
+services:
+  bot-account-renewer:
+    image: ghcr.io/emotepurge/emotepurge-bot-account-renewer:latest
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./seccomp-chromium.json   # copy of src/EmotePurge.BotAccountRenewer/seccomp-chromium.json
+    pids_limit: 256
+    mem_limit: 1g
+    environment:
+      BotAccountRenewer__Enabled: "true"
+      BotAccountRenewer__ApiBaseUrl: "https://your-emotepurge-address/"
+      BotAccountRenewer__SecretFile: /run/secrets/renewer_secret
+    secrets: [renewer_secret]
+    volumes:
+      - renewer-data:/data        # the only writable mount: session.json and incoming.json
+    networks: [renewer-net]       # an own network; block private address ranges for it at the host firewall
+
+secrets:
+  renewer_secret:
+    file: ./renewer_secret.txt    # mode 600, one line, see step 4
+
+volumes:
+  renewer-data:
+
+networks:
+  renewer-net:
+```
+
+The seccomp profile is Playwright's published profile plus `chroot`; it is what lets the Chromium sandbox start under
+`cap_drop: ALL` (the sandbox is **on**, never `--no-sandbox`). The container runs as a non-root user with a read-only
+root file system, an empty browser environment and a 1 GB memory limit (a run peaks at roughly 500 to 700 MB). The
+image rebuilds monthly; a Playwright upgrade is its own Dependabot pull request and needs a short live run (the
+`self-check` mode of the image reports whether the sandbox, the user namespace and seccomp are active).
+
+**3. Win the cookie file with the helper.** The image never performs a password login. The helper only **attaches** to a
+browser you started by hand, on a machine you are sitting at (not the renewer host):
+
+1. Start Brave or Chromium with a **fresh** data directory and a debug port bound to loopback:
+   `--user-data-dir=<new empty directory> --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1`.
+2. In that browser log in to **Twitch** (password, 2FA) as the bot account, then open 7tv.app and log in there too.
+3. Run `dotnet run --project src/EmotePurge.BotAccountRenewer -- capture-session --out <file>` (optional
+   `--port <1024-65535>`, default 9222; the helper only ever connects to `127.0.0.1`, it needs no Playwright browser
+   download and starts no browser). It checks the 7TV login (a yes/no only, the value is never read), keeps **only
+   the `persistent` cookie** of `twitch.tv` with its attributes and writes the file with mode 600 (on Windows readable by
+   the current user only). If any check fails it writes nothing. It prints neither the 7TV token nor a cookie value.
+4. Close the browser and **delete the data directory**. The exported session now belongs to the renewer alone: never
+   open it in a browser again, and never log out of Twitch in any browser with it. A logout there ends the session on
+   Twitch's side and the exported file is dead.
+5. Copy the file to the renewer host with `scp` to `incoming.json` in the data volume (never over `session.json`), then
+   **delete it on the helper machine**. The renewer adopts a valid, unchanged-for-a-minute `incoming.json` at the start
+   of a tick, never during a run; an invalid one is moved to `incoming.rejected` after ten minutes and a warning is
+   logged. Fix the file and copy again.
+
+There is **no gliding**: Twitch ends the session at a fixed date, about 180 days after the login. The renewer reports
+that date, and the api alarm `twitch_session_ending` (below) fires 30 days before it. Run the helper again before the
+date; a new login produces a new file, an old file is never reused.
+
+**4. Create and set the machine secret.** On any trusted machine: 32 random bytes as unpadded base64url, for example
+`openssl rand 32 | basenc --base64url -w0 | tr -d '='`. Put the value in the renewer's secret file (`renewer_secret.txt`,
+mode 600) and set it on the api side on `/admin/bot-account` (or `PUT /api/admin/bot-account/renewer-secret` with
+`{"secret": "<value>"}`); only its hash is stored and no answer or log line carries it. Rotating means setting a new
+value, which closes any open run; the old secret answers 401 from then on. Setting needs all three switches on
+(`BOT_ACCOUNT_ENABLED`, `WISHES_ENABLED`, `BOT_ACCOUNT_RENEWAL_ENABLED`).
+
+**5. Order of switching on.** Images of api and worker with the renewal code (no migration beyond the K4 migration),
+`BOT_ACCOUNT_RENEWAL_ENABLED=true` on the api, the secret on the page, the cookie file at the renewer, then the
+container with `BotAccountRenewer__Enabled=true`. Use "Renew now" on the admin page as the first trial run; the page
+shows the run, the result code and the session state (`valid`, `malformed`, `lost`). With the renewer's own switch off
+it logs one line, makes no tick and starts no browser, and its heartbeat file still keeps the container healthy.
+
+**6. Monitoring.** `GET /api/health/bot-account` is anonymous and payload-free: 200, or 503 while any alarm reason holds
+(JWT expires in under 3 days or is invalid, token unverified for more than 15 minutes, renewal overdue for more than
+24 hours, renewal failed definitively or three times transiently, Twitch session ending within 30 days or `malformed` or
+`lost`, renewer silent). It answers **404 while `BOT_ACCOUNT_ENABLED` is off**: pause the monitor then, a 404 must not
+count as healthy. No alarm for a deliberately deleted token or a set kill switch. The reasons are shown only on the admin
+page. Add the endpoint to your uptime monitor with a repeating notification. **If the monitor runs on the same host as the
+renewer, it needs its own independent heartbeat with its own delivery route** (an external dead-man's switch that emails
+you): if the host or its uplink is down, neither the monitor nor its notifications reach you. Delivery counts as set up
+only when a test message from the real monitor and the all-clear have arrived.
+
+**Emergency stop with the renewer.** In this order; the server-side locks come first and do not depend on the renewer
+host being reachable:
+
+1. Kill switch **on** (admin page). The api issues no run and refuses any swap; the worker writes nothing.
+2. **Revoke the machine secret** (admin page, `DELETE /api/admin/bot-account/renewer-secret`, reachable with every switch
+   off, idempotent). An open run is closed; every later tick and result answers 401.
+3. **Stop the renewer container** on its host. If the host is **not reachable**, go on with step 4 at once; stop the
+   container and delete the cookie file as soon as the host is reachable, before the container is ever started again.
+4. **End the Twitch sessions of the bot account**: change the password, "sign out of all devices", and check Connections
+   for foreign app authorisations (7TV's stays).
+5. "Sign Out Everywhere" at 7TV: invalidates every bot JWT.
+6. **At least 15 minutes after step 4**, a second "Sign Out Everywhere" at 7TV, still within the incident. The gap closes
+   the window of a Twitch code obtained before step 4 and redeemed only after step 5. The incident counts as contained
+   only after this step; new access is issued only after it.
+7. `DELETE /api/admin/bot-account/token` (also reachable with the switches off), and delete the cookie file on the host
+   (after step 3 if it was unreachable). Then the switches may go off.
+
+**Signing in again** (after the Twitch session ended, or after an incident, and only after step 6): a new session with the
+helper, the file into `incoming.json`, a new machine secret, a new token with `PUT /token`, kill switch off, "Renew now"
+as the trial.
+
+**Rollback (c): take back only the renewer.** Stop the container on its host, revoke the machine secret (`DELETE
+/api/admin/bot-account/renewer-secret`, reachable with the switches off); afterwards `BOT_ACCOUNT_RENEWAL_ENABLED` on
+the api may go off. The bot keeps running until the JWT expires, then replace it by hand (or let the fallback take
+over). An api image from before the renewal ignores the renewal columns, which stay in the table. Rollbacks (a) and (b)
+above are unchanged.
+
 ### Restoring a database dump with the bot account
 
 A dump from before a kill switch or a token deletion would bring back an old token and a switched-off kill switch.
@@ -2378,7 +2512,10 @@ Therefore, in **both** restore paths below ("Restoring for real" and "After the 
 docker exec -i emotepurge-postgres psql -U emotepurge -d emotepurge -c "UPDATE \"BotAccountCredentials\" SET \"KillSwitch\" = true, \"KillSwitchVersion\" = \"KillSwitchVersion\" + 1, \"RenewerSecretHash\" = NULL, \"RenewerSecretSetAtUtc\" = NULL, \"RenewalRunId\" = NULL, \"RenewalRunStartedAtUtc\" = NULL, \"RenewalRunRequestedAtUtc\" = NULL, \"RenewalRunCredentialVersion\" = NULL, \"RenewalRunKillSwitchVersion\" = NULL, \"RenewalRequestedAtUtc\" = NULL, \"TwitchSessionState\" = NULL WHERE \"Id\" = 1;"
 ```
 
-(No row means no token and the statement changes nothing; a dump from before the migration `AddBotAccount` has no such table, then skip the step.) Check afterwards with `SELECT "KillSwitch" FROM
+The statement also clears the machine secret's hash and time, the open run, the renewal request and the reported
+Twitch session state, so that a restored old secret cannot open the machine route: without a hash every `tick` answers
+401 until you set a new secret (step 4 of "Automatic token renewal"), after the checks described below. The cookie file
+lives only at the renewer host and is not part of any dump. (No row means no token and the statement changes nothing; a dump from before the migration `AddBotAccount` has no such table, then skip the step.) Check afterwards with `SELECT "KillSwitch" FROM
 "BotAccountCredentials"`. Start api and worker, let the worker verify the token, check whether a kill switch or
 token deletion lay **after** the dump (if so: delete the token again and replace it), and only then switch the kill
 switch off.
