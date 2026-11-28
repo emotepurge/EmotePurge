@@ -2779,7 +2779,7 @@ Teilantworten von `addEmote` (AK128), Menschen-Ersatz bei blockierter Sende-Tran
 
 ### T20: Live-Verifikation PR 3 (Revision 4)
 
-**Stand 2026-11-28:** Teil 1 (Fälle 1–8, R4) bestanden, Protokoll `docs/nachtlaeufe/live-487-renewal-2026-11-28.md`; Abweichungen: Fall 1 ohne Bot-Kanal (Schreiben mit dem erneuerten Token folgt beim ersten Pilot-Kanal), Fall 8 Reihenfolge korrigiert (Prüfung erst nach Notaus aus, Runbook angepasst). Offen: Fall 0, R5–R7, NAS-Lauf.
+**Stand 2026-11-28 (aktualisiert):** Teil 1 (Fälle 1–8, R4) und Teil 2 (R5–R7, Fall 0) bestanden, Protokoll `docs/nachtlaeufe/live-487-renewal-2026-11-28.md`. Der Befund `callback_without_token` war ein zu kleiner `/tmp`-tmpfs (128 MB) und ist behoben (512 MB, schneller Abbruch, Selbstprüfung); drei Erneuerungen danach `succeeded`. Offen nur der optionale NAS-Lauf. Abweichungen aus Teil 1: Fall 1 ohne Bot-Kanal (Schreiben mit dem erneuerten Token folgt beim ersten Pilot-Kanal), Fall 8 Reihenfolge korrigiert (Prüfung erst nach Notaus aus, Runbook angepasst).
 
 Lokal auf der Devbox: Api und Worker aus dem Branch, Erneuerer-Image im Profil `renewer` gegen die lokale Api; die Cookie-Datei
 erzeugt der Betreiber mit dem Helfer aus dem Branch (Fall 0) und legt sie in den Eingang außerhalb des Repos (Rechte 600), die

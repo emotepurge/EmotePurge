@@ -2441,9 +2441,13 @@ browser you started by hand, on a machine you are sitting at (not the renewer ho
 1. Start Brave or Chromium with a **fresh** data directory and a debug port bound to loopback:
    `--user-data-dir=<new empty directory> --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1`.
 2. In that browser log in to **Twitch** (password, 2FA) as the bot account, then open 7tv.app and log in there too.
-3. Run `dotnet run --project src/EmotePurge.BotAccountRenewer -- capture-session --out <file>` (optional
+3. **After any sign-out or kill switch, reload twitch.tv in that browser and confirm it is logged in before exporting.**
+   The helper checks only the 7TV login, not the Twitch session; an export from a session Twitch has already ended is
+   accepted by the helper and then fails in the renewer with `twitch_login_required`.
+   Run `dotnet run --project src/EmotePurge.BotAccountRenewer -- capture-session --out <file>` (optional
    `--port <1024-65535>`, default 9222; the helper only ever connects to `127.0.0.1`, it needs no Playwright browser
-   download and starts no browser). It checks the 7TV login (a yes/no only, the value is never read), keeps **only
+   download and starts no browser; when the helper runs on another machine than the browser, forward the port with
+   `ssh -N -R 9222:127.0.0.1:9222 <renewer-or-dev-host>` run **on the machine with the browser**). It checks the 7TV login (a yes/no only, the value is never read), keeps **only
    the `persistent` cookie** of `twitch.tv` with its attributes and writes the file with mode 600 (on Windows readable by
    the current user only). If any check fails it writes nothing. It prints neither the 7TV token nor a cookie value.
 4. Close the browser and **delete the data directory**. The exported session now belongs to the renewer alone: never
@@ -2475,8 +2479,9 @@ recreate it). Until then it keeps sending the old value, gets 401 and the "renew
 `BOT_ACCOUNT_RENEWAL_ENABLED=true` on the api, the secret on the page, the cookie file at the renewer, then the
 container with `BotAccountRenewer__Enabled=true`. Use "Renew now" on the admin page as the first trial run; the page
 shows the run, the result code and the session state (`valid`, `malformed`, `lost`). **Do not trigger a second "Renew now"
-right after a successful run:** 7TV may briefly refuse another login, which shows up as `callback_without_token` after about
-85 s and is transient. With the renewer's own switch off
+right after a successful run** without need. `callback_without_token` is a transient outcome (the 7TV callback page
+produced no token) and is retried with the usual back-off; a persistent one points at the renewer's browser environment, for
+example a `/tmp` tmpfs below 512 MB. With the renewer's own switch off
 it logs one line, makes no tick and starts no browser, and its heartbeat file still keeps the container healthy.
 
 **6. Monitoring.** `GET /api/health/bot-account` is anonymous and payload-free: 200, or 503 while any alarm reason holds
@@ -2498,8 +2503,12 @@ host being reachable:
 3. **Stop the renewer container** on its host. If the host is **not reachable**, go on with step 4 at once; stop the
    container and delete the cookie file as soon as the host is reachable, before the container is ever started again.
 4. **End the Twitch sessions of the bot account**: change the password, "sign out of all devices", and check Connections
-   for foreign app authorisations (7TV's stays).
-5. "Sign Out Everywhere" at 7TV: invalidates every bot JWT.
+   for foreign app authorisations (7TV's stays). Twitch's "sign out of all devices" leaves the browser
+   tab it was triggered from looking logged in although its session is dead server-side: reload it and sign out there too. It also revokes the
+   account's app connections, so the 7TV connection may have to be granted again afterwards (log out of and into 7tv.app);
+   until then the renewer reports `consent_required`.
+5. "Sign Out Everywhere" at 7TV: invalidates every bot JWT. It keeps the session it was triggered from, so sign out in
+   that browser as well.
 6. **At least 15 minutes after step 4**, a second "Sign Out Everywhere" at 7TV, still within the incident. The gap closes
    the window of a Twitch code obtained before step 4 and redeemed only after step 5. The incident counts as contained
    only after this step; new access is issued only after it.
