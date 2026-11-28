@@ -232,10 +232,53 @@ services:
       redis:
         condition: service_healthy
 
+  # Bot account renewer (#487, spec 18.6), only for local tests against the api above: not started by default
+  # (`docker compose --profile renewer up -d --build bot-account-renewer`). In operation it runs on its own host
+  # outside the internet-facing server, never in docker-compose.prod.yml; the flags below are the isolation of
+  # spec 18.6 that such a host repeats (plus an own network without a route into the LAN, which is a host matter).
+  # Without the seccomp profile the Chromium sandbox does not start (gate G0b, DECISIONS "Wish emotes, child 4" (t)).
+  bot-account-renewer:
+    profiles: ["renewer"]
+    build:
+      context: .
+      dockerfile: src/EmotePurge.BotAccountRenewer/Dockerfile
+    container_name: emotepurge-dev-bot-account-renewer
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./src/EmotePurge.BotAccountRenewer/seccomp-chromium.json
+    pids_limit: 256
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+    environment:
+      # Its own switch: off = one log line, no tick, no browser.
+      - BotAccountRenewer__Enabled=${BOT_ACCOUNT_RENEWER_ENABLED:-false}
+      # http only for a single-label host like this one; anywhere else the address must be https.
+      - BotAccountRenewer__ApiBaseUrl=http://api:8080/
+      # Locally from .env; on a real host prefer BotAccountRenewer__SecretFile (e.g. a Docker secret).
+      - BotAccountRenewer__Secret=${BOT_ACCOUNT_RENEWER_SECRET:-}
+    volumes:
+      # The only writable mount: session.json (written by the renewer only) and incoming.json (dropped by the operator).
+      - bot-account-renewer-data:/data
+    networks:
+      - emotepurge-network
+    depends_on:
+      - api
+
 volumes:
   postgres-data:
     driver: local
   dataprotection-keys:
+    driver: local
+  bot-account-renewer-data:
     driver: local
 
 networks:
