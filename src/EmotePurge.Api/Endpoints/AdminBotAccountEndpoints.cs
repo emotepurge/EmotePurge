@@ -10,7 +10,9 @@ namespace EmotePurge.Api.Endpoints;
 /// authorization and <c>GlobalAdminAuthorizationFilter</c> run first and no rate limit applies. With
 /// <c>BotAccount:Enabled</c> off only <c>PUT /token</c> answers 404 <c>bot_account_disabled</c> (after the filter); the
 /// read, the token delete and the kill switch stay reachable, because they are the emergency stop and the way back
-/// (plan 2.10, Revision 4). No route ever returns the token or the seal: the read is built field by field below.
+/// (plan 2.10, Revision 4). The renewal's routes (PR 3): <c>POST /renew</c> and <c>PUT /renewer-secret</c> answer 404
+/// <c>bot_account_disabled</c> unless all three switches are on, <c>DELETE /renewer-secret</c> is always reachable. No
+/// route ever returns the token, the seal or the renewer secret: the read is built field by field below.
 /// </summary>
 public static class AdminBotAccountEndpoints
 {
@@ -33,6 +35,24 @@ public static class AdminBotAccountEndpoints
                 lastErrorCode = state.LastErrorCode,
                 killSwitch = state.KillSwitch,
                 pausedUntilUtc = state.PausedUntilUtc,
+                renewal = new
+                {
+                    available = state.Renewal.Available,
+                    requestedAtUtc = state.Renewal.RequestedAtUtc,
+                    runStartedAtUtc = state.Renewal.RunStartedAtUtc,
+                    lastRunOutcome = state.Renewal.LastRunOutcome,
+                    lastSucceededAtUtc = state.Renewal.LastSucceededAtUtc,
+                    lastErrorCode = state.Renewal.LastErrorCode,
+                    failureCount = state.Renewal.FailureCount,
+                    nextAttemptAtUtc = state.Renewal.NextAttemptAtUtc,
+                    sessionState = state.Renewal.SessionState,
+                    sessionExpiresAtUtc = state.Renewal.SessionExpiresAtUtc,
+                    renewerSeenAtUtc = state.Renewal.RenewerSeenAtUtc,
+                    secretSetAtUtc = state.Renewal.SecretSetAtUtc,
+                    verifiedCredentialVersion = state.Renewal.VerifiedCredentialVersion,
+                    credentialVersion = state.Renewal.CredentialVersion,
+                },
+                alertReasons = state.AlertReasons,
                 wishes = new
                 {
                     queue = new
@@ -118,6 +138,79 @@ public static class AdminBotAccountEndpoints
             await accounts.SetKillSwitchAsync(enabled, actor, ct);
             return Results.NoContent();
         });
+
+        // "Renew now" (plan 2.10, Revision 4): only with all three switches on, 404 bot_account_disabled after the filter
+        // otherwise. The renewer picks the request up with its next tick.
+        botAccount.MapPost("/renew", async (
+            ClaimsPrincipal principal,
+            BotAccountOptions options,
+            WishOptions wishOptions,
+            IBotAccountRenewalService renewal,
+            CancellationToken ct) =>
+        {
+            if (!BotAccountRenewalPolicy.SwitchesOn(wishOptions.Enabled, options))
+            {
+                return Results.NotFound(new { errorCode = ApiErrorCodes.BotAccountDisabled });
+            }
+
+            var actor = principal.TryBuildAuditActor();
+            if (actor is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            return await renewal.RequestRenewalAsync(actor, ct)
+                ? Results.NoContent()
+                : Results.NotFound(new { errorCode = ApiErrorCodes.BotAccountDisabled });
+        });
+
+        // The machine secret (spec 18.5): setting needs all three switches; only its hash is stored and no answer
+        // carries the value. The switch is decided before a missing body, as for PUT /token.
+        botAccount.MapPut("/renewer-secret", async (
+            BotAccountRenewerSecretRequest? body,
+            ClaimsPrincipal principal,
+            BotAccountOptions options,
+            WishOptions wishOptions,
+            IBotAccountRenewalService renewal,
+            CancellationToken ct) =>
+        {
+            if (!BotAccountRenewalPolicy.SwitchesOn(wishOptions.Enabled, options))
+            {
+                return Results.NotFound(new { errorCode = ApiErrorCodes.BotAccountDisabled });
+            }
+
+            if (body is null)
+            {
+                return Results.BadRequest(new { errorCode = ApiErrorCodes.InvalidRequestBody });
+            }
+
+            var actor = principal.TryBuildAuditActor();
+            if (actor is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            return await renewal.SetRenewerSecretAsync(body.Secret, actor, ct) switch
+            {
+                BotAccountRenewerSecretSetOutcome.Set => Results.NoContent(),
+                BotAccountRenewerSecretSetOutcome.Disabled => Results.NotFound(new { errorCode = ApiErrorCodes.BotAccountDisabled }),
+                BotAccountRenewerSecretSetOutcome.Malformed => Results.BadRequest(new { errorCode = ApiErrorCodes.BotAccountRenewerSecretMalformed }),
+                _ => Results.Problem(),
+            };
+        });
+
+        // Revoking is step 2 of the emergency stop (spec 18.8): reachable whatever the switches, idempotent.
+        botAccount.MapDelete("/renewer-secret", async (ClaimsPrincipal principal, IBotAccountRenewalService renewal, CancellationToken ct) =>
+        {
+            var actor = principal.TryBuildAuditActor();
+            if (actor is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            await renewal.DeleteRenewerSecretAsync(actor, ct);
+            return Results.NoContent();
+        });
     }
 }
 
@@ -130,6 +223,17 @@ internal sealed class BotAccountTokenRequest
     public string? Token { get; init; }
 
     public override string ToString() => nameof(BotAccountTokenRequest);
+}
+
+/// <summary>
+/// Body of <c>PUT /api/admin/bot-account/renewer-secret</c>. A class rather than a record for the same reason as
+/// <see cref="BotAccountTokenRequest"/>: no generated <c>ToString</c> that would print the secret.
+/// </summary>
+internal sealed class BotAccountRenewerSecretRequest
+{
+    public string? Secret { get; init; }
+
+    public override string ToString() => nameof(BotAccountRenewerSecretRequest);
 }
 
 /// <summary>Body of <c>PUT /api/admin/bot-account/kill-switch</c>; a missing <c>enabled</c> is a 400.</summary>

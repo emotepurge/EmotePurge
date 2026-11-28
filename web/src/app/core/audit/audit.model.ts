@@ -68,6 +68,11 @@ export type AuditAction =
   | 'botAccount.tokenDelete'
   | 'botAccount.killSwitch'
   | 'botAccount.tokenState'
+  | 'botAccount.renewed'
+  | 'botAccount.renewalFailed'
+  | 'botAccount.renewRequested'
+  | 'botAccount.renewerSecretSet'
+  | 'botAccount.renewerSecretDelete'
   | 'user.revokeSessions'
   | 'user.invalidateRoleCache'
   | 'user.delete';

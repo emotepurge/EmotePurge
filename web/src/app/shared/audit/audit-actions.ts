@@ -66,6 +66,11 @@ export const ACTION_KEYS: Record<string, string> = {
   'botAccount.tokenDelete': 'audit.actions.botAccountTokenDelete',
   'botAccount.killSwitch': 'audit.actions.botAccountKillSwitch',
   'botAccount.tokenState': 'audit.actions.botAccountTokenState',
+  'botAccount.renewed': 'audit.actions.botAccountRenewed',
+  'botAccount.renewalFailed': 'audit.actions.botAccountRenewalFailed',
+  'botAccount.renewRequested': 'audit.actions.botAccountRenewRequested',
+  'botAccount.renewerSecretSet': 'audit.actions.botAccountRenewerSecretSet',
+  'botAccount.renewerSecretDelete': 'audit.actions.botAccountRenewerSecretDelete',
   'user.revokeSessions': 'audit.actions.userRevokeSessions',
   'user.invalidateRoleCache': 'audit.actions.userInvalidateRoleCache',
   'user.delete': 'audit.actions.userDelete',
@@ -84,6 +89,11 @@ export const CHANNELLESS_ACTIONS: ReadonlySet<string> = new Set<AuditAction>([
   'botAccount.tokenDelete',
   'botAccount.killSwitch',
   'botAccount.tokenState',
+  'botAccount.renewed',
+  'botAccount.renewalFailed',
+  'botAccount.renewRequested',
+  'botAccount.renewerSecretSet',
+  'botAccount.renewerSecretDelete',
 ]);
 
 /** The actions a single channel's log can contain — everything except the user-scoped ones. */

@@ -115,6 +115,27 @@ public static class AuditActions
     /// <summary>The worker moved the token to <c>invalid</c> or <c>expired</c>; written under <see cref="AuditActor.System"/>.</summary>
     public const string BotAccountTokenState = "botAccount.tokenState";
 
+    // The automatic token renewal (#487, plan 2.13, PR 3). Account-wide, so no channel; details never carry the token, the
+    // seal, the secret or its hash.
+
+    /// <summary>The renewer's token was swapped in; under <see cref="AuditActor.System"/>, details the old and new expiry.</summary>
+    public const string BotAccountRenewed = "botAccount.renewed";
+
+    /// <summary>
+    /// The renewal went into its alarm state "renewal failed" (a definite error, or the third transient one in a row); one
+    /// entry per change into it, under <see cref="AuditActor.System"/>, details <c>errorCode</c>.
+    /// </summary>
+    public const string BotAccountRenewalFailed = "botAccount.renewalFailed";
+
+    /// <summary>"Renew now" on the admin page; no details.</summary>
+    public const string BotAccountRenewRequested = "botAccount.renewRequested";
+
+    /// <summary>The machine secret was set or rotated; no details, never the value or its hash.</summary>
+    public const string BotAccountRenewerSecretSet = "botAccount.renewerSecretSet";
+
+    /// <summary>The machine secret was revoked; no details.</summary>
+    public const string BotAccountRenewerSecretDelete = "botAccount.renewerSecretDelete";
+
     // The wish bot (#487, plan 2.11). Channel-scoped like every wish action, target ("wish", id) where a wish is meant.
     // Bot transitions without an entry of their own (bot_unconfirmed, bot_already_in_set, bot_reject, ownership_lost,
     // the fallback) are visible on the wish and write nothing. The bot's own writes go under AuditActor.System; the

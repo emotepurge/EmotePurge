@@ -546,6 +546,45 @@ public class BotAccountRunnerTests(PostgresFixture fixture) : IAsyncLifetime
         Assert.Single(await TokenStateAuditsAsync());
     }
 
+    // PR-1 review, deferred to T16: the verification of a swapped-in token checks that 7TV names the same account. A token
+    // of another account (the swap only compared the JWT's sub) is invalid with identity_mismatch and never used; the row
+    // stays bound to the old account.
+    [Fact]
+    public async Task ASwap_WhoseTokenBelongsToAnotherAccount_IsInvalid_IdentityMismatch()
+    {
+        var tokenA = Jwt(Now.AddDays(30), "a");
+        var tokenB = Jwt(Now.AddDays(60), "b");
+        await SeedAsync(BotAccountStatus.Valid, tokenA, Now.AddDays(30), lastVerifiedAtUtc: Now, lastVerifiedCredentialVersion: 1, botSevenTvUserId: "bot-a");
+        var client = Substitute.For<ISevenTvWriteClient>();
+        client.VerifyAsync(tokenA, Arg.Any<CancellationToken>()).Returns(SevenTvWriteResult<string>.Ok("bot-a"));
+        client.VerifyAsync(tokenB, Arg.Any<CancellationToken>()).Returns(SevenTvWriteResult<string>.Ok("bot-other"));
+        var (runner, pass) = CreateRunner(client);
+        await runner.RunPassAsync();
+
+        await SwapAsync(tokenB, Now.AddDays(60));
+        await runner.RunPassAsync();
+
+        var row = await ReadRowAsync();
+        Assert.Equal((BotAccountStatus.Invalid, BotAccountErrorCodes.IdentityMismatch, "bot-a"), (row.Status, row.LastErrorCode, row.BotSevenTvUserId));
+        Assert.Equal(1, row.LastVerifiedCredentialVersion);
+        Assert.Null(pass.Sessions[^1].Token);
+        Assert.Single(await TokenStateAuditsAsync());
+    }
+
+    // A token set by hand is not bound yet (PUT /token clears the bot id): its verification binds whatever account it is.
+    [Fact]
+    public async Task AHandSetToken_IsBoundToTheAccountItsVerificationNames()
+    {
+        var token = Jwt(Now.AddDays(30), "a");
+        await SeedAsync(BotAccountStatus.Unverified, token, Now.AddDays(30));
+        var (runner, _) = CreateRunner(ClientAnswering(SevenTvWriteResult<string>.Ok("bot-new")));
+
+        await runner.RunPassAsync();
+
+        var row = await ReadRowAsync();
+        Assert.Equal((BotAccountStatus.Valid, "bot-new"), (row.Status, row.BotSevenTvUserId));
+    }
+
     // S5-9: LastVerifiedCredentialVersion stays on the old value after the swap until the new token is verified; a late
     // verification of token A writes nothing at all.
     [Fact]
@@ -1068,6 +1107,7 @@ public class BotAccountRunnerTests(PostgresFixture fixture) : IAsyncLifetime
         db,
         _sealer,
         new BotAccountOptions { Enabled = true },
+        new WishOptions(),
         Substitute.For<IRedisPublisher>(),
         _clock,
         NullLogger<BotAccountService>.Instance);

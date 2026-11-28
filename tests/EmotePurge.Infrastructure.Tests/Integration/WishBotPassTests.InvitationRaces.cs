@@ -755,6 +755,7 @@ public partial class WishBotPassTests
                 context,
                 Substitute.For<IBotAccountTokenSealer>(),
                 new BotAccountOptions { Enabled = true },
+                new WishOptions(),
                 Substitute.For<IRedisPublisher>(),
                 _clock,
                 NullLogger<BotAccountService>.Instance);

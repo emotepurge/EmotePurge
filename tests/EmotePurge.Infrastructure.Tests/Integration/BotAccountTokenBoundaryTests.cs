@@ -252,6 +252,7 @@ public class BotAccountTokenBoundaryTests(PostgresFixture fixture) : IAsyncLifet
             db ?? OpenDb([]),
             _sealer,
             new BotAccountOptions { Enabled = true },
+            new WishOptions(),
             Publisher,
             TimeProvider.System,
             _harness.Factory.CreateLogger<BotAccountService>());

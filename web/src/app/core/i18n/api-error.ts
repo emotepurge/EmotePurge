@@ -127,6 +127,7 @@ export const KNOWN_API_ERROR_CODES = new Set([
   'bot_account_disabled',
   'bot_account_token_malformed',
   'bot_account_token_expired',
+  'bot_account_renewer_secret_malformed',
 ]);
 
 /**

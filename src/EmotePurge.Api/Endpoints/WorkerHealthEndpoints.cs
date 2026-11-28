@@ -77,5 +77,22 @@ public static class WorkerHealthEndpoints
                 ? StatusCodes.Status503ServiceUnavailable
                 : StatusCodes.Status200OK);
         }).RequireRateLimiting(RateLimitPolicyNames.PublicChannelHealth);
+
+        // The bot account's alarm (#487, spec 18.7): payload-free and anonymous like the two above, its own uptime
+        // monitor and counter. 404 while BotAccount:Enabled is off (the operator pauses the monitor then); otherwise 200,
+        // or 503 while any reason of BotAccountRenewalPolicy.AlertReasons holds. Which one is shown on the admin page
+        // only. /api/health above never looks at the bot account (DECISIONS 2026-08-05).
+        app.MapGet("/api/health/bot-account", async (BotAccountOptions options, IBotAccountService accounts, CancellationToken ct) =>
+        {
+            if (!options.Enabled)
+            {
+                return Results.NotFound();
+            }
+
+            var state = await accounts.GetAsync(ct);
+            return Results.StatusCode(state.AlertReasons.Count == 0
+                ? StatusCodes.Status200OK
+                : StatusCodes.Status503ServiceUnavailable);
+        }).RequireRateLimiting(RateLimitPolicyNames.PublicBotAccountHealth);
     }
 }

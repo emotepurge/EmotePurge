@@ -341,7 +341,11 @@ public class BotAccountServiceTests(PostgresFixture fixture) : IAsyncLifetime
     {
         var state = await Sut().GetAsync();
 
-        Assert.Equal(new BotAccountStateDto(false, BotAccountStatus.None, null, null, null, null, null, false, null), state);
+        Assert.Equal(
+            new BotAccountStateDto(
+                false, BotAccountStatus.None, null, null, null, null, null, false, null, BotAccountRenewalStateDto.Empty(false), state.AlertReasons),
+            state);
+        Assert.Empty(state.AlertReasons);
     }
 
     // The read carries the fields of spec K4 and nothing a token or seal could be found in (AK74, admin part):
@@ -360,6 +364,47 @@ public class BotAccountServiceTests(PostgresFixture fixture) : IAsyncLifetime
         Assert.DoesNotContain(token, json, StringComparison.Ordinal);
         Assert.DoesNotContain(seal, json, StringComparison.Ordinal);
         Assert.DoesNotContain(seal[..40], json, StringComparison.Ordinal);
+    }
+
+    // PR 3 (plan 2.10): the read carries the renewal state and the alarm reasons of the same row, never the renewer
+    // secret's hash or a run id.
+    [Fact]
+    public async Task Get_CarriesTheRenewalState_AndTheAlertReasons_NeverTheSecretHashOrARunId()
+    {
+        var runId = Guid.NewGuid();
+        const string Hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        await SeedAsync(new BotAccountCredential
+        {
+            SealedToken = "v1.x",
+            Status = BotAccountStatus.Valid,
+            ExpiresAtUtc = Now.AddDays(25),
+            SetAtUtc = Now.AddHours(-1),
+            CredentialVersion = 7,
+            LastVerifiedCredentialVersion = 6,
+            RenewalRunId = runId,
+            RenewalRunStartedAtUtc = Now.AddMinutes(-1),
+            LastRenewalRunId = Guid.NewGuid(),
+            LastRenewalRunOutcome = BotAccountRenewalCodes.NavigationTimeout,
+            LastRenewalErrorCode = BotAccountRenewalCodes.NavigationTimeout,
+            RenewalFailureCount = 2,
+            TwitchSessionState = TwitchSessionStates.Valid,
+            TwitchSessionExpiresAtUtc = Now.AddDays(100),
+            RenewerSeenAtUtc = Now.AddMinutes(-2),
+            RenewerSecretHash = Hash,
+            RenewerSecretSetAtUtc = Now.AddDays(-3),
+        });
+
+        var state = await Sut().GetAsync();
+
+        Assert.Equal(
+            new BotAccountRenewalStateDto(
+                false, null, Now.AddMinutes(-1), BotAccountRenewalCodes.NavigationTimeout, null, BotAccountRenewalCodes.NavigationTimeout, 2, null,
+                TwitchSessionStates.Valid, Now.AddDays(100), Now.AddMinutes(-2), Now.AddDays(-3), 6, 7),
+            state.Renewal);
+        Assert.Equal([BotAccountAlertReasons.TokenUnverified], state.AlertReasons);
+        var json = JsonSerializer.Serialize(state);
+        Assert.DoesNotContain(Hash, json, StringComparison.Ordinal);
+        Assert.DoesNotContain(runId.ToString(), json, StringComparison.Ordinal);
     }
 
     // Whole days, rounded down, never below zero.
@@ -385,6 +430,7 @@ public class BotAccountServiceTests(PostgresFixture fixture) : IAsyncLifetime
             CreateDb(),
             sealer ?? _sealer,
             new BotAccountOptions { Enabled = enabled },
+            new WishOptions(),
             _publisher,
             _clock,
             NullLogger<BotAccountService>.Instance);

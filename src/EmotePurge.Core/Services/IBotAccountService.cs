@@ -11,7 +11,10 @@ namespace EmotePurge.Core.Services;
 /// </summary>
 public interface IBotAccountService
 {
-    /// <summary>The account half of <c>GET /api/admin/bot-account</c>. A missing row reads as status <c>none</c>.</summary>
+    /// <summary>
+    /// The account half of <c>GET /api/admin/bot-account</c> with the renewal state, and the alarm reasons
+    /// <c>GET /api/health/bot-account</c> answers by. One read of the row; a missing row reads as status <c>none</c>.
+    /// </summary>
     Task<BotAccountStateDto> GetAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -54,13 +57,18 @@ public enum BotAccountTokenSetOutcome
 }
 
 /// <summary>
-/// The account fields of the admin read (spec K4). Deliberately no seal, no token, no fingerprint and no renewal state
-/// (the renewal fields join in PR 3).
+/// The account fields of the admin read (spec K4), with the renewal state and the alarm reasons (plan 2.10, PR 3).
+/// Deliberately no seal, no token, no fingerprint, no secret or secret hash and no run id.
 /// </summary>
 /// <param name="TokenPresent">A seal is stored.</param>
 /// <param name="Status">One of <see cref="Entities.BotAccountStatus"/>.</param>
 /// <param name="ExpiresAtUtc">The token's <c>exp</c>.</param>
 /// <param name="ExpiresInDays">Whole days until <c>exp</c>, rounded down, never below 0; null without an expiry.</param>
+/// <param name="Renewal">The renewal state; all empty for a missing row.</param>
+/// <param name="AlertReasons">
+/// <see cref="BotAccountRenewalPolicy.AlertReasons"/> of the same row: the reasons <c>GET /api/health/bot-account</c>
+/// answers 503 for, in table order; empty when it answers 200.
+/// </param>
 public sealed record BotAccountStateDto(
     bool TokenPresent,
     string Status,
@@ -70,4 +78,40 @@ public sealed record BotAccountStateDto(
     DateTime? LastVerifiedAtUtc,
     string? LastErrorCode,
     bool KillSwitch,
-    DateTime? PausedUntilUtc);
+    DateTime? PausedUntilUtc,
+    BotAccountRenewalStateDto Renewal,
+    IReadOnlyList<string> AlertReasons);
+
+/// <summary>The renewal half of the admin read (plan 2.10, Revision 4): codes and instants only.</summary>
+/// <param name="Available">All three switches are on, so the machine route and "renew now" answer.</param>
+/// <param name="RequestedAtUtc">A pending "renew now".</param>
+/// <param name="RunStartedAtUtc">A claimed run that is not closed yet; null without one.</param>
+/// <param name="LastRunOutcome">The receipt of the last closed run: <c>succeeded</c> or a code of <see cref="BotAccountRenewalCodes"/>.</param>
+/// <param name="LastErrorCode">The code of the last failed run since the last success; null after a success.</param>
+/// <param name="FailureCount">Attempts since the last success, the open one included (pre-booked at the claim).</param>
+/// <param name="SessionState">The Twitch session state the renewer reported last; null = never reported.</param>
+/// <param name="SessionExpiresAtUtc">The session expiry the renewer reported last.</param>
+/// <param name="RenewerSeenAtUtc">The renewer's last sign of life.</param>
+/// <param name="SecretSetAtUtc">When the machine secret was set; null = no secret.</param>
+/// <param name="VerifiedCredentialVersion">The credential version the worker verified last.</param>
+/// <param name="CredentialVersion">The current credential version; differing from the verified one means "unverified".</param>
+public sealed record BotAccountRenewalStateDto(
+    bool Available,
+    DateTime? RequestedAtUtc,
+    DateTime? RunStartedAtUtc,
+    string? LastRunOutcome,
+    DateTime? LastSucceededAtUtc,
+    string? LastErrorCode,
+    int FailureCount,
+    DateTime? NextAttemptAtUtc,
+    string? SessionState,
+    DateTime? SessionExpiresAtUtc,
+    DateTime? RenewerSeenAtUtc,
+    DateTime? SecretSetAtUtc,
+    int? VerifiedCredentialVersion,
+    int CredentialVersion)
+{
+    /// <summary>The renewal state of a missing row.</summary>
+    public static BotAccountRenewalStateDto Empty(bool available) =>
+        new(available, null, null, null, null, null, 0, null, null, null, null, null, null, 0);
+}

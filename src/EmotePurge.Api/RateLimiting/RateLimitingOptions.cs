@@ -54,6 +54,24 @@ internal sealed class RateLimitingOptions
     public FixedWindowPolicy PublicChannelHealth { get; set; } = new() { PermitLimit = 10 };
 
     /// <summary>
+    /// The anonymous <c>GET /api/health/bot-account</c> (#487, spec 18.7): one uptime-monitor poll a minute and a single
+    /// row read, so 10/min per IP like <see cref="PublicChannelHealth"/>, on a counter of its own.
+    /// </summary>
+    public FixedWindowPolicy PublicBotAccountHealth { get; set; } = new() { PermitLimit = 10 };
+
+    /// <summary>
+    /// The renewer's reserved bucket on the machine route (#487, spec 18.5): one tick every five minutes plus at most
+    /// three result posts per run, so 30/min leaves wide headroom for a restart or two instances.
+    /// </summary>
+    public FixedWindowPolicy BotAccountRenewer { get; set; } = new() { PermitLimit = 30 };
+
+    /// <summary>
+    /// Everything else on the machine route, per remote IP (spec 18.5: like <see cref="PublicChannelHealth"/>, 10/min).
+    /// Its exhaustion never touches <see cref="BotAccountRenewer"/>.
+    /// </summary>
+    public FixedWindowPolicy BotAccountRenewerUnauthenticated { get; set; } = new() { PermitLimit = 10 };
+
+    /// <summary>
     /// The anonymous legal-pages endpoints (issue #247): one availability check per SPA load, one
     /// document fetch per page view of <c>/imprint</c>/<c>/privacy</c>, one more per language
     /// switch while on one of those pages. A single visitor's whole session rarely exceeds half a
@@ -118,6 +136,9 @@ internal sealed class RateLimitingOptions
         ChannelResync.Validate(nameof(ChannelResync));
         PublicHealth.Validate(nameof(PublicHealth));
         PublicChannelHealth.Validate(nameof(PublicChannelHealth));
+        PublicBotAccountHealth.Validate(nameof(PublicBotAccountHealth));
+        BotAccountRenewer.Validate(nameof(BotAccountRenewer));
+        BotAccountRenewerUnauthenticated.Validate(nameof(BotAccountRenewerUnauthenticated));
         PublicLegal.Validate(nameof(PublicLegal));
         ForeignEmoteLookup.Validate(nameof(ForeignEmoteLookup));
         TrackedEmoteSetPreview.Validate(nameof(TrackedEmoteSetPreview));
