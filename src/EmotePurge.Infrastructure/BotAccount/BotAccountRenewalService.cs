@@ -38,6 +38,7 @@ public sealed class BotAccountRenewalService(
 
     public async Task RefreshSecretHolderAsync(CancellationToken cancellationToken = default)
     {
+        using var writer = await secretHolder.EnterWriterAsync(cancellationToken);
         var hash = await db.BotAccountCredentials.AsNoTracking()
             .Where(c => c.Id == BotAccountCredential.SingletonId)
             .Select(c => c.RenewerSecretHash)
@@ -230,6 +231,9 @@ public sealed class BotAccountRenewalService(
         }
 
         var hash = BotAccountRenewerSecret.HashHex(secret!);
+
+        // The writer section spans commit and Set, so the holder follows the commit order (see the holder).
+        using var writer = await secretHolder.EnterWriterAsync(cancellationToken);
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
             var row = await db.LockBotAccountForUpdateAsync(createIfMissing: true, cancellationToken)
@@ -253,6 +257,7 @@ public sealed class BotAccountRenewalService(
     {
         ArgumentNullException.ThrowIfNull(actor);
 
+        using var writer = await secretHolder.EnterWriterAsync(cancellationToken);
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
             var row = await db.LockBotAccountForUpdateAsync(createIfMissing: false, cancellationToken);

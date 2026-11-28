@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text;
 using System.Text.Json;
 using EmotePurge.Core.Entities;
@@ -9,6 +10,7 @@ using EmotePurge.Infrastructure.Tests.Fakes;
 using EmotePurge.Infrastructure.Tests.Fixtures;
 using EmotePurge.Infrastructure.Tests.Unit;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Xunit;
@@ -804,6 +806,29 @@ public class BotAccountRenewalServiceTests(PostgresFixture fixture) : IAsyncLife
         Assert.DoesNotContain(rotated, everything, StringComparison.Ordinal);
     }
 
+    // Two rotations close together: the first commits and is held after its commit, before it publishes; the second then
+    // commits too. The holder must end with the hash committed last, never the older one (which would answer the current
+    // secret with 401 before the check under the lock).
+    [Fact]
+    public async Task TwoConcurrentRotations_LeaveTheHolderEqualToTheCommittedHash()
+    {
+        var first = BotAccountRenewerSecretTests.NewSecret();
+        var second = BotAccountRenewerSecretTests.NewSecret();
+        var pause = new PauseAfterCommit();
+
+        var firstRotation = Task.Run(() => Sut(pause).SetRenewerSecretAsync(first, Actor));
+        await pause.Committed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var secondRotation = Task.Run(() => Sut().SetRenewerSecretAsync(second, Actor));
+        await Task.WhenAny(secondRotation, Task.Delay(500));
+        pause.Release.SetResult();
+        await Task.WhenAll(firstRotation, secondRotation);
+
+        var committed = (await LoadAsync()).RenewerSecretHash;
+        Assert.Equal(BotAccountRenewerSecret.HashHex(second), committed);
+        Assert.True(_holder.Matches(BotAccountRenewerSecret.Hash(second)));
+        Assert.False(_holder.Matches(BotAccountRenewerSecret.Hash(first)));
+    }
+
     [Theory]
     [InlineData("malformed")]
     [InlineData("switchOff")]
@@ -853,9 +878,13 @@ public class BotAccountRenewalServiceTests(PostgresFixture fixture) : IAsyncLife
     private BotAccountOptions Options(bool renewal = true) =>
         new() { Enabled = true, Renewal = { Enabled = renewal, LeadDays = 21, SilenceAlertHours = 26 } };
 
-    private BotAccountRenewalService Sut(bool renewal = true) =>
+    private BotAccountRenewalService Sut(bool renewal = true) => Sut(CreateDb(), renewal);
+
+    private BotAccountRenewalService Sut(PauseAfterCommit pause) => Sut(fixture.CreateDbContext(DatabaseName, pause));
+
+    private BotAccountRenewalService Sut(AppDbContext db, bool renewal = true) =>
         new(
-            CreateDb(),
+            db,
             _sealer,
             Options(renewal),
             new WishOptions { Enabled = true },
@@ -932,4 +961,18 @@ public class BotAccountRenewalServiceTests(PostgresFixture fixture) : IAsyncLife
 
     private static string B64(string json) =>
         Convert.ToBase64String(Encoding.UTF8.GetBytes(json)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    // Holds the first committed transaction of its context right after the commit (row lock released) until released.
+    private sealed class PauseAfterCommit : DbTransactionInterceptor
+    {
+        public TaskCompletionSource Committed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            Committed.TrySetResult();
+            await Release.Task;
+        }
+    }
 }
