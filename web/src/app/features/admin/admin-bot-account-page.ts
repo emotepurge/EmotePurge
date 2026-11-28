@@ -442,8 +442,11 @@ export class AdminBotAccountPage {
     if (!renewal?.lastRunOutcome) {
       return '–';
     }
+    // Reads `lang()` so a language switch re-translates the label, not only the date.
     const outcome = this.translocoService.translate(
       `admin.botAccount.renewal.outcome.${renewal.lastRunOutcome}`,
+      {},
+      this.languageService.lang(),
     );
     const at = renewal.lastSucceededAtUtc;
     return renewal.lastRunOutcome === 'succeeded' && at
@@ -457,6 +460,8 @@ export class AdminBotAccountPage {
     }
     const label = this.translocoService.translate(
       `admin.botAccount.renewal.sessionState.${renewal.sessionState}`,
+      {},
+      this.languageService.lang(),
     );
     return renewal.sessionExpiresAtUtc
       ? `${label} (${this.formatDate()(renewal.sessionExpiresAtUtc)})`

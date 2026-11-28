@@ -6,6 +6,7 @@ import { TranslocoTestingModule } from '@jsverse/transloco';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { BotAccountState } from '../../core/admin/admin.model';
+import { LanguageService } from '../../core/i18n/language.service';
 import { AdminBotAccountPage } from './admin-bot-account-page';
 
 const STATE: BotAccountState = {
@@ -243,5 +244,69 @@ describe('AdminBotAccountPage — alarm reasons and availability', () => {
     expect(root.querySelector('#bot-account-secret-input')).toBeNull();
     const page = fixture.componentInstance as unknown as { canRenew: () => boolean };
     expect(page.canRenew()).toBe(false);
+  });
+});
+
+describe('AdminBotAccountPage — renewal labels follow the language', () => {
+  let httpMock: HttpTestingController;
+
+  afterEach(() => {
+    httpMock.verify();
+    localStorage.removeItem('ep_lang');
+  });
+
+  it('re-translates the last run and the session label on a language switch without a reload', async () => {
+    TestBed.configureTestingModule({
+      imports: [
+        TranslocoTestingModule.forRoot({
+          langs: {
+            de: {
+              admin: {
+                botAccount: {
+                  renewal: {
+                    outcome: { unavailable: 'Nicht erreichbar' },
+                    sessionState: { malformed: 'Unlesbar' },
+                  },
+                },
+              },
+            },
+            en: {
+              admin: {
+                botAccount: {
+                  renewal: {
+                    outcome: { unavailable: 'Unavailable' },
+                    sessionState: { malformed: 'Unreadable' },
+                  },
+                },
+              },
+            },
+          },
+          translocoConfig: { availableLangs: ['de', 'en'], defaultLang: 'de' },
+          preloadLangs: true,
+        }),
+      ],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    httpMock = TestBed.inject(HttpTestingController);
+    const languageService = TestBed.inject(LanguageService);
+    languageService.setLang('de');
+    const fixture = TestBed.createComponent(AdminBotAccountPage);
+    fixture.detectChanges();
+    httpMock.expectOne('/api/admin/bot-account').flush({
+      ...STATE,
+      renewal: { ...STATE.renewal, lastRunOutcome: 'unavailable', sessionState: 'malformed' },
+    });
+    await fixture.whenStable();
+    const page = fixture.componentInstance as unknown as {
+      lastRunText: () => string;
+      sessionText: () => string;
+    };
+    expect([page.lastRunText(), page.sessionText()]).toEqual(['Nicht erreichbar', 'Unlesbar']);
+
+    languageService.setLang('en');
+    await fixture.whenStable();
+
+    expect(languageService.lang()).toBe('en');
+    expect([page.lastRunText(), page.sessionText()]).toEqual(['Unavailable', 'Unreadable']);
   });
 });
