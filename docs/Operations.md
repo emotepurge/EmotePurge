@@ -2403,6 +2403,7 @@ services:
       - seccomp=./seccomp-chromium.json   # copy of src/EmotePurge.BotAccountRenewer/seccomp-chromium.json
     pids_limit: 256
     mem_limit: 1g
+    memswap_limit: 1g           # no swap on top of the memory limit
     environment:
       BotAccountRenewer__Enabled: "true"
       BotAccountRenewer__ApiBaseUrl: "https://your-emotepurge-address/"
@@ -2463,7 +2464,9 @@ date; a new login produces a new file, an old file is never reused.
 `openssl rand 32 | basenc --base64url -w0 | tr -d '='`. Put the value in the renewer's secret file (`renewer_secret.txt`,
 `chown 999:999`, `chmod 400`) and set it on the api side on `/admin/bot-account` (or `PUT /api/admin/bot-account/renewer-secret` with
 `{"secret": "<value>"}`); only its hash is stored and no answer or log line carries it. Rotating means setting a new
-value, which closes any open run; the old secret answers 401 from then on. Setting needs all three switches on
+value, which closes any open run; the old secret answers 401 from then on. **The renewer reads the secret file only at
+start**: after setting or rotating the secret, restart the renewer container (`docker compose restart bot-account-renewer`, or
+recreate it). Until then it keeps sending the old value, gets 401 and the "renewer silent" alarm fires. Setting needs all three switches on
 (`BOT_ACCOUNT_ENABLED`, `WISHES_ENABLED`, `BOT_ACCOUNT_RENEWAL_ENABLED`).
 
 **5. Order of switching on.** Images of api and worker with the renewal code (no migration beyond the K4 migration),
@@ -2500,7 +2503,7 @@ host being reachable:
    (after step 3 if it was unreachable). Then the switches may go off.
 
 **Signing in again** (after the Twitch session ended, or after an incident, and only after step 6): a new session with the
-helper, the file into `incoming.json` (staging file and `sudo install`, step 5 of "Win the cookie file"), a new machine secret, a new token with `PUT /token`, kill switch off, "Renew now"
+helper, the file into `incoming.json` (staging file and `sudo install`, step 5 of "Win the cookie file"), a new machine secret (in the secret file **and** on the api side, then restart the renewer container, which reads the file only at start), a new token with `PUT /token`, kill switch off, "Renew now"
 as the trial.
 
 **Rollback (c): take back only the renewer.** Stop the container on its host, revoke the machine secret (`DELETE
@@ -2521,7 +2524,7 @@ docker exec -i emotepurge-postgres psql -U emotepurge -d emotepurge -c "UPDATE \
 
 The statement also clears the machine secret's hash and time, the open run, the renewal request and the reported
 Twitch session state, so that a restored old secret cannot open the machine route: without a hash every `tick` answers
-401 until you set a new secret (step 4 of "Automatic token renewal"), after the checks described below. The cookie file
+401 until you set a new secret (step 4 of "Automatic token renewal", including the restart of the renewer container so it reads the new secret file), after the checks described below. The cookie file
 lives only at the renewer host and is not part of any dump. (No row means no token and the statement changes nothing; a dump from before the migration `AddBotAccount` has no such table, then skip the step.) Check afterwards with `SELECT "KillSwitch" FROM
 "BotAccountCredentials"`. Start api and worker, let the worker verify the token, check whether a kill switch or
 token deletion lay **after** the dump (if so: delete the token again and replace it), and only then switch the kill
