@@ -62,7 +62,8 @@ export function botCredentialVerification(
 }
 
 /** "Renew now" is offered only when the server says renewal is available, a token exists and no
- *  request is pending or a run is open already. */
+ *  run is open. A pending request does not lock it: the server books a new request as "due now" and
+ *  so skips the back-off, which is how the operator ends a long wait after a transient failure. */
 export function canRequestRenewal(
   state: BotAccountState,
   renewal: BotAccountRenewal,
@@ -72,7 +73,6 @@ export function canRequestRenewal(
     !busy &&
     renewal.available &&
     state.tokenPresent &&
-    !renewal.requestedAtUtc &&
     !renewal.runStartedAtUtc
   );
 }

@@ -123,14 +123,14 @@ describe('canSubmitRenewerSecret', () => {
 });
 
 describe('canRequestRenewal', () => {
-  it('is offered only when available, a token exists and no request or run is open', () => {
+  it('is offered when available and a token exists, unless a run is open; a pending request does not lock it', () => {
     const open = state({});
     expect(canRequestRenewal(open, open.renewal, false)).toBe(true);
     expect(canRequestRenewal(open, open.renewal, true)).toBe(false);
     expect(canRequestRenewal(open, { ...open.renewal, available: false }, false)).toBe(false);
     expect(
       canRequestRenewal(open, { ...open.renewal, requestedAtUtc: '2026-11-28T10:00:00Z' }, false),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       canRequestRenewal(open, { ...open.renewal, runStartedAtUtc: '2026-11-28T10:00:00Z' }, false),
     ).toBe(false);
