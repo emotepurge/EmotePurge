@@ -135,6 +135,21 @@ public class BotAccountJwtTests
         Assert.Null(BotAccountJwt.TryReadClaims(Jwt(payload)));
     }
 
+    // An unpaired surrogate escape decodes to no valid string: the swap claims fail to parse, the expiry stays readable.
+    [Fact]
+    public void AnUndecodableSub_FailsTheSwapClaims_WithoutThrowing()
+    {
+        Assert.Null(BotAccountJwt.TryReadClaims(Jwt("""{"sub":"\uD800","iat":1890864000,"exp":1893456000}""")));
+    }
+
+    [Fact]
+    public void AnUndecodableSub_DoesNotAffectTheExpiry()
+    {
+        Assert.Equal(
+            new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            BotAccountJwt.TryReadExpiry(Jwt("""{"sub":"\uD800","iat":1890864000,"exp":1893456000}""")));
+    }
+
     [Fact]
     public void TheSwapClaims_OfAMalformedToken_AreNull()
     {

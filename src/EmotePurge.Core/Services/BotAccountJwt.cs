@@ -98,7 +98,7 @@ public static class BotAccountJwt
 
             if (root.TryGetProperty("sub", out var subElement) && subElement.ValueKind == JsonValueKind.String)
             {
-                sub = subElement.GetString();
+                sub = TryReadString(subElement);
             }
 
             return true;
@@ -106,6 +106,20 @@ public static class BotAccountJwt
         catch (JsonException)
         {
             return false;
+        }
+    }
+
+    // GetString throws InvalidOperationException for a string that is no valid UTF-16 once unescaped (an unpaired surrogate
+    // such as "\uD800"); such a claim is unusable, not an error, so expiry-only reads stay independent of it.
+    private static string? TryReadString(JsonElement value)
+    {
+        try
+        {
+            return value.GetString();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
         }
     }
 
