@@ -159,15 +159,16 @@ public sealed class BotAccountRenewalService(
                 : BotAccountRenewalPolicy.RejectSwap(row, claims, sealer.KeyFingerprint, now)
                     ?? (sealedToken is null ? BotAccountRenewalCodes.SwapRejected : null);
 
-            swapped = failure is null;
-            if (swapped)
+            if (failure is null)
             {
+                swapped = true;
                 Swap(row, sealedToken!, claims!.ExpiresAtUtc, now);
                 outcome = BotAccountRenewalCodes.Succeeded;
             }
             else
             {
-                outcome = failure ?? BotAccountRenewalCodes.SwapRejected;
+                swapped = false;
+                outcome = failure;
 
                 // "Renew now" is acknowledged by a definite error, not by a transient one (spec 18.4).
                 if (BotAccountRenewalCodes.IsDefinite(outcome))

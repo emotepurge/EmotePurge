@@ -52,7 +52,7 @@ internal sealed class ChromiumSession : IAsyncDisposable
     {
         try
         {
-            await Browser.CloseAsync().WaitAsync(CloseBudget);
+            await Browser.CloseAsync().WaitAsync(CloseBudget, CancellationToken.None); // cleanup must run even after the run budget fired
         }
         catch (Exception ex) when (ex is PlaywrightException or TimeoutException or ObjectDisposedException or InvalidOperationException)
         {
