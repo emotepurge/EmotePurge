@@ -2539,7 +2539,7 @@ docker exec -i emotepurge-postgres psql -U emotepurge -d emotepurge -c "UPDATE \
 
 The statement also clears the machine secret's hash and time, the open run, the renewal request and the reported
 Twitch session state, so that a restored old secret cannot open the machine route: without a hash every `tick` answers
-401 until you set a new secret (step 4 of "Automatic token renewal", including the restart of the renewer container so it reads the new secret file), after the order below. The cookie file
+401 until you set a new secret (only where automatic renewal is configured, see step 2 below). The cookie file
 lives only at the renewer host and is not part of any dump. (No row means no token and the statement changes nothing; a dump from before the migration `AddBotAccount` has no such table, then skip the step.) Check afterwards with `SELECT "KillSwitch" FROM
 "BotAccountCredentials"`.
 
@@ -2547,9 +2547,16 @@ lives only at the renewer host and is not part of any dump. (No row means no tok
 The order that works:
 
 1. Start api and worker (the kill switch stays on).
-2. Set a new machine secret (secret file **and** api side) and restart the renewer container, which reads the file only at start.
-3. If the token was set before the dump, or you are in doubt whether a token deletion or replacement lay **after** it, set
-   the token again (`PUT /token`); if a deletion lay after the dump, the old token must not come back.
+2. **Only where automatic renewal is configured** (`BOT_ACCOUNT_RENEWAL_ENABLED=true`; with it off the api rejects secret
+   setup, and a manually managed token needs neither the secret nor the renewer): set a new machine secret (secret file
+   **and** api side) and restart the renewer container, which reads the file only at start.
+3. Decide about the restored token. If a kill switch or a revocation (token deletion, "Sign Out Everywhere") happened
+   **after** the dump, or you do not know: `DELETE /token` and put a **fresh** credential in its place, never the
+   restored one. The restored JWT may still work at 7TV, and re-submitting it would put a credential back into use that
+   the emergency stop was meant to retire (spec 18.8). A fresh credential is a JWT from a new sign-in after the incident
+   was contained (18.8, step 6), set by hand with `PUT /token`; where renewal is configured, you may instead sign in
+   again as described under "Signing in again" and let "Renew now" fetch it once the kill switch is off. Only if you are
+   certain nothing of that kind lay after the dump, the restored token stays as it is; do not `PUT` it again.
 4. Switch the kill switch **off**.
 5. Within a minute, confirm on the admin page that the worker verified the current credential version (verified equals
    current, status `valid`).
