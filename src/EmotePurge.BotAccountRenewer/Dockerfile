@@ -2,9 +2,9 @@
 # the browser is preinstalled (headless shell with its system libraries, nothing else), so nothing is downloaded at
 # run time and the container runs read-only.
 #
-# Run it hardened (docker-compose.yml, profile `renewer`, shows the flags): non-root, read_only with a small tmpfs for
-# /tmp, cap_drop ALL, no-new-privileges, memory 1 GB, a pids limit, the cookie volume as the only writable mount, and
-# security_opt seccomp=seccomp-chromium.json from this directory. That profile is Playwright's own plus `chroot`, which
+# Run it hardened (docker-compose.yml, profile `renewer`, shows the flags): non-root, read_only with a 512 MB tmpfs for
+# /tmp (Chromium's shared memory lives there; 128 MB is too small, the self-check fails below 256 MB), cap_drop ALL,
+# no-new-privileges, memory 1 GB, a pids limit, the cookie volume as the only writable mount, and security_opt seccomp=seccomp-chromium.json from this directory. That profile is Playwright's own plus `chroot`, which
 # the Chromium sandbox needs inside its user namespace once every capability is dropped (gate G0b, DECISIONS (t)).
 # Without it the sandbox does not start; `--no-sandbox` is not an option here.
 

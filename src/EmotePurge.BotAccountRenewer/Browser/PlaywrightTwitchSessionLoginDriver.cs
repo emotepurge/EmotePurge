@@ -52,6 +52,11 @@ internal sealed partial class PlaywrightTwitchSessionLoginDriver(ILogger<Playwri
             var deadline = started + (long)((budget - DecisionMargin).TotalSeconds * Stopwatch.Frequency);
             var verdict = await RunFlowAsync(page, trace, deadline, budgetCancellation.Token);
             var location = ToUri(SafeUrl(page));
+            if (trace.OutOfSharedMemory)
+            {
+                LogOutOfSharedMemory();
+            }
+
             LogEnded(verdict.IsToken ? "token" : verdict.ErrorCode!, RenewalPageClassifier.ForLog(location), (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             if (!verdict.IsToken)
             {
@@ -77,6 +82,9 @@ internal sealed partial class PlaywrightTwitchSessionLoginDriver(ILogger<Playwri
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Browser launch failed: {Reason}")]
     private partial void LogLaunchFailed(string reason);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Browser out of shared memory (/tmp too small?): a request failed with ERR_INSUFFICIENT_RESOURCES, run ended as unavailable.")]
+    private partial void LogOutOfSharedMemory();
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Login run ended: {Outcome} on {Location} after {ElapsedMs} ms.")]
     private partial void LogEnded(string outcome, string location, long elapsedMs);
@@ -217,6 +225,13 @@ internal sealed partial class PlaywrightTwitchSessionLoginDriver(ILogger<Playwri
                 trace.NetworkError = true;
             }
         };
+        page.RequestFailed += (_, request) =>
+        {
+            if (RenewerBrowserPolicy.IsOutOfSharedMemory(request.ResourceType, request.Failure))
+            {
+                trace.OutOfSharedMemory = true;
+            }
+        };
         page.Crash += (_, _) => trace.BrowserGone = true;
     }
 
@@ -251,7 +266,8 @@ internal sealed partial class PlaywrightTwitchSessionLoginDriver(ILogger<Playwri
         public volatile bool ServerError;
         public volatile bool NetworkError;
         public volatile bool BrowserGone;
+        public volatile bool OutOfSharedMemory;
 
-        public RenewalRunTrace ToRecord() => new(LocationLoaded, CallbackSeen, BlockedNavigation, ServerError, NetworkError, BrowserGone);
+        public RenewalRunTrace ToRecord() => new(LocationLoaded, CallbackSeen, BlockedNavigation, ServerError, NetworkError, BrowserGone, OutOfSharedMemory);
     }
 }

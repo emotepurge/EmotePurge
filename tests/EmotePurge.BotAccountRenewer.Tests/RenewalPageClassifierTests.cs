@@ -155,6 +155,17 @@ public class RenewalPageClassifierTests
     }
 
     [Fact]
+    public void OutOfSharedMemory_IsUnavailable_AtOnce()
+    {
+        var verdict = RenewalPageClassifier.Decide(
+            new RenewalPageSnapshot(new Uri("https://7tv.app/login/callback"), null, false),
+            new RenewalRunTrace(LocationLoaded: true, CallbackSeen: true, OutOfSharedMemory: true),
+            budgetExhausted: false);
+
+        Assert.Equal(BotAccountRenewalCodes.Unavailable, verdict!.ErrorCode);
+    }
+
+    [Fact]
     public void AMarker_WinsOverATraceFlag()
     {
         var verdict = RenewalPageClassifier.Decide(

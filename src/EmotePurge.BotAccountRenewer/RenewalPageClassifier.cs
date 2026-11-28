@@ -71,7 +71,7 @@ public static partial class RenewalPageClassifier
             return marked;
         }
 
-        if (trace.NetworkError || trace.ServerError || trace.BrowserGone)
+        if (trace.NetworkError || trace.ServerError || trace.BrowserGone || trace.OutOfSharedMemory)
         {
             return RenewalPageVerdict.Error(BotAccountRenewalCodes.Unavailable);
         }
@@ -197,13 +197,17 @@ public sealed record RenewalPageSnapshot(Uri? Location, string? Html, bool Token
 /// <param name="ServerError">A main frame document answered with a 5xx.</param>
 /// <param name="NetworkError">A main frame navigation failed in the network (DNS, connection, TLS).</param>
 /// <param name="BrowserGone">The page crashed or the browser went away before the budget ended (e.g. the memory limit).</param>
+/// <param name="OutOfSharedMemory">A script, document or fetch request failed with <c>net::ERR_INSUFFICIENT_RESOURCES</c>: the
+/// browser's shared memory (Playwright keeps it in <c>TMPDIR</c>, i.e. the container's <c>/tmp</c>) is full, so the page
+/// can never boot and waiting out the budget would only book a misleading <c>callback_without_token</c>.</param>
 public sealed record RenewalRunTrace(
     bool LocationLoaded = false,
     bool CallbackSeen = false,
     bool BlockedNavigation = false,
     bool ServerError = false,
     bool NetworkError = false,
-    bool BrowserGone = false);
+    bool BrowserGone = false,
+    bool OutOfSharedMemory = false);
 
 /// <summary>The classifier's verdict: the token was found, or an error code.</summary>
 public sealed record RenewalPageVerdict(bool IsToken, string? ErrorCode)

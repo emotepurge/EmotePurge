@@ -133,6 +133,16 @@ public static class RenewerBrowserPolicy
     public static bool IsNetworkFailureOnAllowedHost(string address, string resourceType, string? errorText) =>
         IsAllowed(address, resourceType) && IsNetworkFailure(errorText);
 
+    /// <summary>
+    /// Whether a failed request means the browser's shared memory is full: a script, document or fetch request that failed
+    /// with <c>net::ERR_INSUFFICIENT_RESOURCES</c> (images, fonts and media are aborted by the host list anyway). Any host:
+    /// the cause is local, whatever the address.
+    /// </summary>
+    public static bool IsOutOfSharedMemory(string resourceType, string? errorText) =>
+        errorText is not null
+        && errorText.Contains("ERR_INSUFFICIENT_RESOURCES", StringComparison.Ordinal)
+        && (resourceType is "script" or "document" or "fetch" or "xhr");
+
     internal static string MajorVersion(string browserVersion)
     {
         var major = browserVersion.Split('.')[0];

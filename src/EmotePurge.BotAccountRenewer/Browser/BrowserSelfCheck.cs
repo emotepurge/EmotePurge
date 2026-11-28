@@ -36,6 +36,7 @@ internal static class BrowserSelfCheck
         var before = ProcessCensus.Take();
         await output.WriteLineAsync($"self-check: uid={Uid()} processes before={before.Alive} zombies={before.Zombies}");
 
+        var tmpOk = await CheckTmpAsync(output);
         var sandboxOk = await CheckSandboxAsync(output);
         var hangOk = await CheckHangAsync(output);
         var resolverOk = await CheckResolverAsync(output);
@@ -44,9 +45,29 @@ internal static class BrowserSelfCheck
         var leftOk = after.Alive <= before.Alive && after.Zombies == 0;
         await output.WriteLineAsync($"self-check: processes after={after.Alive} zombies={after.Zombies} leftover={(leftOk ? "none" : "PRESENT")}");
 
-        var pass = sandboxOk && hangOk && resolverOk && leftOk;
+        var pass = tmpOk && sandboxOk && hangOk && resolverOk && leftOk;
         await output.WriteLineAsync($"self-check: pass={pass.ToString().ToLowerInvariant()}");
         return pass ? 0 : 1;
+    }
+
+    // Chromium's shared memory lives in TMPDIR (Playwright passes --disable-dev-shm-usage); a too small /tmp makes pages
+    // fail with ERR_INSUFFICIENT_RESOURCES, so a misconfigured host is caught here before the first renewal.
+    private static async Task<bool> CheckTmpAsync(TextWriter output)
+    {
+        try
+        {
+            var total = new DriveInfo(Path.GetTempPath()).TotalSize;
+            var ok = RenewerTmpSpace.IsSufficient(total);
+            await output.WriteLineAsync(string.Create(
+                CultureInfo.InvariantCulture,
+                $"self-check: tmp size={total / (1024 * 1024)} MiB required>={RenewerTmpSpace.MinimumBytes / (1024 * 1024)} MiB ok={ok.ToString().ToLowerInvariant()}"));
+            return ok;
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            await output.WriteLineAsync($"self-check: tmp size unreadable ({ex.GetType().Name})");
+            return false;
+        }
     }
 
     private static async Task<bool> CheckSandboxAsync(TextWriter output)

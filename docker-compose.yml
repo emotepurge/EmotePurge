@@ -245,8 +245,10 @@ services:
     container_name: emotepurge-dev-bot-account-renewer
     restart: unless-stopped
     read_only: true
+    # 512 MB: Chromium's shared memory lives in /tmp (Playwright passes --disable-dev-shm-usage); 128 MB ran full during
+    # the login callback (ERR_INSUFFICIENT_RESOURCES). The tmpfs counts against the 1 GB memory limit below, which stays.
     tmpfs:
-      - /tmp:rw,nosuid,nodev,size=128m
+      - /tmp:rw,nosuid,nodev,size=512m
     cap_drop:
       - ALL
     security_opt:

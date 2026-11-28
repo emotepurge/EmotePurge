@@ -174,4 +174,16 @@ public class RenewerBrowserPolicyTests
         });
         Assert.Equal((cookie.Name, cookie.Value, cookie.Domain, cookie.Path, sameSite), (back.Name, back.Value, back.Domain, back.Path, back.SameSite));
     }
+
+    [Theory]
+    [InlineData("script", "net::ERR_INSUFFICIENT_RESOURCES", true)]
+    [InlineData("document", "net::ERR_INSUFFICIENT_RESOURCES", true)]
+    [InlineData("fetch", "net::ERR_INSUFFICIENT_RESOURCES", true)]
+    [InlineData("image", "net::ERR_INSUFFICIENT_RESOURCES", false)]
+    [InlineData("script", "net::ERR_NAME_NOT_RESOLVED", false)]
+    [InlineData("script", null, false)]
+    public void IsOutOfSharedMemory_NeedsTheErrorOnARelevantResource(string resourceType, string? error, bool expected)
+    {
+        Assert.Equal(expected, RenewerBrowserPolicy.IsOutOfSharedMemory(resourceType, error));
+    }
 }
