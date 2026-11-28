@@ -2779,6 +2779,8 @@ Teilantworten von `addEmote` (AK128), Menschen-Ersatz bei blockierter Sende-Tran
 
 ### T20: Live-Verifikation PR 3 (Revision 4)
 
+**Stand 2026-11-28:** Teil 1 (Fälle 1–8, R4) bestanden, Protokoll `docs/nachtlaeufe/live-487-renewal-2026-11-28.md`; Abweichungen: Fall 1 ohne Bot-Kanal (Schreiben mit dem erneuerten Token folgt beim ersten Pilot-Kanal), Fall 8 Reihenfolge korrigiert (Prüfung erst nach Notaus aus, Runbook angepasst). Offen: Fall 0, R5–R7, NAS-Lauf.
+
 Lokal auf der Devbox: Api und Worker aus dem Branch, Erneuerer-Image im Profil `renewer` gegen die lokale Api; die Cookie-Datei
 erzeugt der Betreiber mit dem Helfer aus dem Branch (Fall 0) und legt sie in den Eingang außerhalb des Repos (Rechte 600), die
 Session liest sie nie. Ausgangslage: Token aus V2 `valid`, ein Kanal im

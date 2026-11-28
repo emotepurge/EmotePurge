@@ -2278,7 +2278,8 @@ The bot **removes only entries it added itself** and can prove it (its own 7TV i
 emote along, and never sends a write twice for an answer it could not read: it resolves by reading the set.
 
 Incident order without the automatic renewal: (1) kill switch on; (2) "Sign Out Everywhere" at 7TV invalidates every bot
-JWT; (3) delete the token. Re-issuing starts with a new token and ends with the kill switch off. **With the automatic
+JWT; (3) delete the token. Re-issuing starts with a new token and ends with the kill switch off, after the worker has
+verified it (see the order under "Restoring a database dump with the bot account"). **With the automatic
 renewal the order is different and mandatory**, see "Emergency stop with the renewer" below.
 
 ### Runbook: invitations, repair checks, measurements
@@ -2473,7 +2474,9 @@ recreate it). Until then it keeps sending the old value, gets 401 and the "renew
 **5. Order of switching on.** Images of api and worker with the renewal code (no migration beyond the K4 migration),
 `BOT_ACCOUNT_RENEWAL_ENABLED=true` on the api, the secret on the page, the cookie file at the renewer, then the
 container with `BotAccountRenewer__Enabled=true`. Use "Renew now" on the admin page as the first trial run; the page
-shows the run, the result code and the session state (`valid`, `malformed`, `lost`). With the renewer's own switch off
+shows the run, the result code and the session state (`valid`, `malformed`, `lost`). **Do not trigger a second "Renew now"
+right after a successful run:** 7TV may briefly refuse another login, which shows up as `callback_without_token` after about
+85 s and is transient. With the renewer's own switch off
 it logs one line, makes no tick and starts no browser, and its heartbeat file still keeps the container healthy.
 
 **6. Monitoring.** `GET /api/health/bot-account` is anonymous and payload-free: 200, or 503 while any alarm reason holds
@@ -2504,8 +2507,10 @@ host being reachable:
    (after step 3 if it was unreachable). Then the switches may go off.
 
 **Signing in again** (after the Twitch session ended, or after an incident, and only after step 6): a new session with the
-helper, the file into `incoming.json` (staging file and `sudo install`, step 5 of "Win the cookie file"), a new machine secret (in the secret file **and** on the api side, then restart the renewer container, which reads the file only at start), a new token with `PUT /token`, kill switch off, "Renew now"
-as the trial.
+helper, the file into `incoming.json` (staging file and `sudo install`, step 5 of "Win the cookie file"), a new machine secret (in the secret file **and** on the api side, then restart the renewer container, which reads the file only at start), a new token with `PUT /token`, then kill switch off and confirm
+on the admin page that the worker verified the current credential version (see the order under "Restoring a database dump
+with the bot account"); only then "Renew now" as the trial (and not a second one right after a successful run, see
+step 5 of "Automatic token renewal").
 
 **Rollback (c): take back only the renewer.** Stop the container on its host, revoke the machine secret (`DELETE
 /api/admin/bot-account/renewer-secret`, reachable with the switches off); afterwards `BOT_ACCOUNT_RENEWAL_ENABLED` on
@@ -2525,11 +2530,21 @@ docker exec -i emotepurge-postgres psql -U emotepurge -d emotepurge -c "UPDATE \
 
 The statement also clears the machine secret's hash and time, the open run, the renewal request and the reported
 Twitch session state, so that a restored old secret cannot open the machine route: without a hash every `tick` answers
-401 until you set a new secret (step 4 of "Automatic token renewal", including the restart of the renewer container so it reads the new secret file), after the checks described below. The cookie file
+401 until you set a new secret (step 4 of "Automatic token renewal", including the restart of the renewer container so it reads the new secret file), after the order below. The cookie file
 lives only at the renewer host and is not part of any dump. (No row means no token and the statement changes nothing; a dump from before the migration `AddBotAccount` has no such table, then skip the step.) Check afterwards with `SELECT "KillSwitch" FROM
-"BotAccountCredentials"`. Start api and worker, let the worker verify the token, check whether a kill switch or
-token deletion lay **after** the dump (if so: delete the token again and replace it), and only then switch the kill
-switch off.
+"BotAccountCredentials"`.
+
+**While the kill switch is on, the worker never calls 7TV**, so it cannot verify a token before the kill switch goes off.
+The order that works:
+
+1. Start api and worker (the kill switch stays on).
+2. Set a new machine secret (secret file **and** api side) and restart the renewer container, which reads the file only at start.
+3. If the token was set before the dump, or you are in doubt whether a token deletion or replacement lay **after** it, set
+   the token again (`PUT /token`); if a deletion lay after the dump, the old token must not come back.
+4. Switch the kill switch **off**.
+5. Within a minute, confirm on the admin page that the worker verified the current credential version (verified equals
+   current, status `valid`).
+6. If it does not verify, switch the kill switch **on** again and investigate.
 
 ## Database backup and restore
 
