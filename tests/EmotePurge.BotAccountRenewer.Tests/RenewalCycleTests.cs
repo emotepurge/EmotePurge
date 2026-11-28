@@ -381,6 +381,63 @@ public sealed class RenewalCycleTests : IDisposable
         });
     }
 
+    // #487 T19 (AK74/AK75): across every outcome of a run (success, a token failing a check, a driver that throws with the
+    // secrets in its message, a failed write-back, every answer of the API, a rejected incoming file) no log line, exception
+    // text included, holds the JWT or a segment, a cookie value, `auth-token=`, `persistent=`, `Bearer` or an address with
+    // `code=`.
+    [Fact]
+    public async Task EveryOutcome_LogsNoJwtNoCookieValueAndNoAddressWithACode()
+    {
+        const string Secrets = "auth-token=rotated-secret-value persistent=rotated-secret-value https://id.twitch.tv/?code=oauth-code-123456 Bearer abc";
+        var good = GoodToken;
+        var wrongSubject = Jwt("someone-else", Now.AddMinutes(-1), TimeSpan.FromDays(30));
+        var tooShort = Jwt(BotId, Now.AddMinutes(-1), TimeSpan.FromDays(3));
+        await File.WriteAllBytesAsync(Active, ValidFile());
+
+        async Task RunWith(Func<TwitchSessionLoginResult> result, BotAccountApiAnswer? report = null)
+        {
+            _api.Ticks.Enqueue(Run());
+            if (report is { } answer)
+            {
+                _api.ReportAnswers.Enqueue(answer);
+            }
+
+            _driver.Throw = null;
+            _driver.Result = result;
+            await _cycle.RunOnceAsync();
+        }
+
+        await RunWith(() => TwitchSessionLoginResult.Succeeded(good, [Persistent(value: "rotated-secret-value")]));
+        await RunWith(() => TwitchSessionLoginResult.Succeeded(good, [Persistent(value: "rotated-secret-value")]), BotAccountApiAnswer.Conflict);
+        await RunWith(() => TwitchSessionLoginResult.Succeeded(good, [Persistent(value: "rotated-secret-value")]), BotAccountApiAnswer.Unavailable);
+        await RunWith(() => TwitchSessionLoginResult.Succeeded(wrongSubject, [Persistent(value: "rotated-secret-value")]));
+        await RunWith(() => TwitchSessionLoginResult.Succeeded(tooShort, [Persistent(value: "rotated-secret-value")]));
+        await RunWith(() => TwitchSessionLoginResult.Failed(BotAccountRenewalCodes.NavigationTimeout));
+        _api.Ticks.Enqueue(Run());
+        _driver.Throw = new InvalidOperationException(Secrets + " " + good);
+        await _cycle.RunOnceAsync();
+        _driver.Throw = null;
+        _usersMe.Result = new SevenTvUsersMeResult(SevenTvUsersMeOutcome.Ok, BotId);
+        await File.WriteAllTextAsync(Incoming, Secrets);
+        File.SetLastWriteTimeUtc(Incoming, Now.AddMinutes(-30).ToUniversalTime());
+        _api.Ticks.Enqueue(new BotAccountApiTick(BotAccountApiAnswer.Unauthorized));
+        await _cycle.RunOnceAsync();
+
+        Assert.NotEmpty(_logger.Entries);
+        var forbidden = new[]
+        {
+            good, good.Split('.')[1], good.Split('.')[2], wrongSubject, tooShort, PersistentValue, "rotated-secret-value",
+            "auth-token=", "persistent=", "code=", "Bearer", "eyJ",
+        };
+        foreach (var entry in _logger.Entries)
+        {
+            foreach (var value in forbidden)
+            {
+                Assert.False(entry.Message.Contains(value, StringComparison.Ordinal), $"A {entry.Level} line contains a forbidden value of {value.Length} characters.");
+            }
+        }
+    }
+
     private List<string> Warnings(string containing) =>
         [.. _logger.Entries.Where(e => e.Level == LogLevel.Warning && e.Message.Contains(containing, StringComparison.Ordinal)).Select(e => e.Message)];
 

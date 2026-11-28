@@ -110,4 +110,41 @@ public sealed class CaptureSessionCommandTests : IDisposable
         Assert.False(attached);
         Assert.Contains("usage", _output.ToString(), StringComparison.Ordinal);
     }
+
+    // #487 T19 (AK74/AK75): whatever the browser holds (a 7TV JWT in two cookies, cookie values, an address with a code),
+    // the console shows none of it, on success, on every failed check and when the attach itself throws with the values
+    // in its message.
+    [Fact]
+    public async Task EveryPath_PrintsNeitherAJwtNorACookieValueNorAnAddressWithACode()
+    {
+        var jwt = Jwt("bot", Now, TimeSpan.FromDays(30));
+        const string Code = "https://id.twitch.tv/?code=oauth-code-123456";
+        var rich = new List<TwitchSessionCookie> { Other("auth-token", value: "auth-secret-value"), Other("api_token", value: jwt), Other("seven", ".7tv.app", jwt) };
+        var states = new[]
+        {
+            new CapturedBrowserState(true, [Persistent(), .. rich]),
+            new CapturedBrowserState(false, [Persistent(), .. rich]),
+            new CapturedBrowserState(true, [Persistent(domain: ".evil.example"), .. rich]),
+            new CapturedBrowserState(true, [.. rich]),
+            new CapturedBrowserState(true, [Persistent(), Persistent(domain: "www.twitch.tv"), .. rich]),
+            new CapturedBrowserState(true, [Persistent(expires: Now.AddDays(-1)), .. rich]),
+        };
+
+        foreach (var state in states)
+        {
+            await CaptureSessionCommand.WriteAsync(state, Path.Combine(_directory, Guid.NewGuid().ToString("N") + ".json"), _output, Now);
+        }
+
+        await CaptureSessionCommand.RunAsync(
+            ["--out", OutputPath], _output,
+            (_, _) => throw new InvalidOperationException($"auth-token=auth-secret-value persistent={PersistentValue} {jwt} {Code}"),
+            TimeProvider.System);
+
+        var text = _output.ToString();
+        Assert.NotEmpty(text);
+        foreach (var forbidden in new[] { jwt, jwt.Split('.')[1], PersistentValue, "auth-secret-value", "auth-token=", "persistent=", "code=", "eyJ" })
+        {
+            Assert.DoesNotContain(forbidden, text, StringComparison.Ordinal);
+        }
+    }
 }
