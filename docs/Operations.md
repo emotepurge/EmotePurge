@@ -2397,7 +2397,7 @@ services:
     restart: unless-stopped
     read_only: true
     tmpfs:
-      - /tmp:rw,nosuid,nodev,size=128m
+      - /tmp:rw,nosuid,nodev,size=512m   # Chromium's shared memory lives here; 128m is too small. Counts against mem_limit
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
