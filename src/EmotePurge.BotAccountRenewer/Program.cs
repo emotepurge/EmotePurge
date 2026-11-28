@@ -33,7 +33,7 @@ using var host = builder.Build();
 // Resolving the options runs the secret-file reader and the validator now; afterwards the secret is taken out of the
 // process environment, so neither the Playwright driver nor the browser inherits it (spec 18.6).
 _ = host.Services.GetRequiredService<IOptions<BotAccountRenewerOptions>>().Value;
-Environment.SetEnvironmentVariable($"{BotAccountRenewerOptions.SectionName}__Secret", null);
+_ = BotAccountRenewerSecretEnvironment.RemoveFromProcess();
 
 await host.RunAsync();
 return 0;
