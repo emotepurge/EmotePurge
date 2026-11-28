@@ -36,8 +36,9 @@ public interface IBotAccountCookieStore
 /// <summary>The active file at one moment: its state, its checked content and the hash of its bytes.</summary>
 /// <param name="State">Valid, malformed (also: no file) or lost.</param>
 /// <param name="File">The checked content; null when malformed.</param>
-/// <param name="Problem">Why it is malformed; <see cref="TwitchSessionFileProblem.Missing"/> without a file.</param>
-/// <param name="ContentHash">SHA-256 of the bytes read; null without a file.</param>
+/// <param name="Problem">Why it is malformed; <see cref="TwitchSessionFileProblem.Missing"/> without a file,
+/// <see cref="TwitchSessionFileProblem.Unreadable"/> when it cannot be read.</param>
+/// <param name="ContentHash">SHA-256 of the bytes read; null without a readable file.</param>
 public sealed record BotAccountCookieSnapshot(
     TwitchSessionFileState State, TwitchSessionFile? File, TwitchSessionFileProblem? Problem, byte[]? ContentHash)
 {
@@ -165,7 +166,19 @@ public sealed class FileBotAccountCookieStore(IOptions<BotAccountRenewerOptions>
 
     public async Task<BotAccountCookieSnapshot> ReadAsync(CancellationToken cancellationToken = default)
     {
-        if (await TryReadBytesAsync(ActivePath, cancellationToken) is not { } bytes)
+        byte[]? bytes;
+        try
+        {
+            bytes = await TryReadBytesAsync(ActivePath, cancellationToken);
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+        {
+            // An unreadable active file (wrong owner or mode after a restore) is a malformed one: the tick still goes out
+            // and reports it, so the session state alarms instead of the renewer falling silent.
+            return new BotAccountCookieSnapshot(TwitchSessionFileState.Malformed, null, TwitchSessionFileProblem.Unreadable, null);
+        }
+
+        if (bytes is null)
         {
             return new BotAccountCookieSnapshot(TwitchSessionFileState.Malformed, null, TwitchSessionFileProblem.Missing, null);
         }

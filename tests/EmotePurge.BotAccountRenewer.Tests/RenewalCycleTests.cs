@@ -288,6 +288,48 @@ public sealed class RenewalCycleTests : IDisposable
     }
 
     [Fact]
+    public async Task UnreadableActiveFile_StillSendsTheTick_AsMalformed_WithoutABrowser()
+    {
+        if (OperatingSystem.IsWindows() || CannotLockOut)
+        {
+            return; // a file mode cannot lock out root; skipped cleanly
+        }
+
+        await File.WriteAllBytesAsync(Active, ValidFile());
+        File.SetUnixFileMode(Active, UnixFileMode.None);
+        _api.Ticks.Enqueue(Run());
+
+        await _cycle.RunOnceAsync();
+
+        Assert.Equal(("malformed", (DateTime?)null), Assert.Single(_api.TickCalls));
+        Assert.Equal(0, _driver.Calls);
+        Assert.Empty(_api.Reports);
+        Assert.Contains(_logger.Entries, e => e.Message.Contains("Unreadable", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task UnreadableActiveFile_ReadableAgain_ReportsValid_AndRuns()
+    {
+        if (OperatingSystem.IsWindows() || CannotLockOut)
+        {
+            return; // a file mode cannot lock out root; skipped cleanly
+        }
+
+        await File.WriteAllBytesAsync(Active, ValidFile());
+        File.SetUnixFileMode(Active, UnixFileMode.None);
+        await _cycle.RunOnceAsync();
+
+        File.SetUnixFileMode(Active, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        _api.Ticks.Enqueue(Run());
+        _driver.Result = () => TwitchSessionLoginResult.Succeeded(GoodToken, [Persistent()]);
+        await _cycle.RunOnceAsync();
+
+        Assert.Equal([("malformed", (DateTime?)null), ("valid", (DateTime?)PersistentExpiry)], _api.TickCalls);
+        Assert.Equal(1, _driver.Calls);
+        Assert.Equal(GoodToken, Assert.Single(_api.Reports).Token);
+    }
+
+    [Fact]
     public async Task RequiredCookieGoneAfterTheRun_ReportsTokenAndLostInOneReport()
     {
         await File.WriteAllBytesAsync(Active, ValidFile());

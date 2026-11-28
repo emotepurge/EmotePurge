@@ -130,6 +130,24 @@ public sealed class FileBotAccountCookieStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task UnreadableActiveFile_IsMalformed_WithoutContentHash()
+    {
+        if (OperatingSystem.IsWindows() || CannotLockOut)
+        {
+            return; // a file mode cannot lock out root; skipped cleanly
+        }
+
+        await File.WriteAllBytesAsync(Active, ValidFile());
+        File.SetUnixFileMode(Active, UnixFileMode.None);
+
+        var snapshot = await _store.ReadAsync();
+
+        Assert.Equal((TwitchSessionFileState.Malformed, TwitchSessionFileProblem.Unreadable, "malformed"), (snapshot.State, snapshot.Problem, snapshot.SessionState));
+        Assert.Null(snapshot.File);
+        Assert.Null(snapshot.ContentHash);
+    }
+
+    [Fact]
     public async Task UnreadableIncoming_IsTreatedAsInvalid_AndMovedAsideAfterTenMinutes()
     {
         if (OperatingSystem.IsWindows() || CannotLockOut)
