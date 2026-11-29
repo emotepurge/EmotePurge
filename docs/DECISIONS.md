@@ -10,6 +10,19 @@ Zwei Dinge sind beim Verschieben hinzugekommen, beide außerhalb des historische
 
 ---
 
+### 2026-11-29 — Bot activation in the browser: editor as arbiter participant, the mutation sends one permission, five editor states, read-only recovery (#488)
+
+**Betrifft:** `web/src/app/core/seven-tv/seven-tv-run-arbiter.ts` · `web/src/app/core/seven-tv/seven-tv-editor.service.ts` · `web/src/app/core/wishes/` · `web/src/app/features/wishes/` · `web/src/app/shared/ui/` · `docs/plans/Plan-488-Wunsch-Emotes-Bot-Frontend.md` · `docs/superpowers/specs/2026-11-17-wunsch-emotes-spec.md`
+
+Pure frontend contracts of K5; the backend routes and the probe have their own entries above.
+
+- *The editor mutation is a participant of the 7TV run arbiter* (`editor`), with the claim held across the Api handling: it ends with leaving `requesting` or `reconciling`, at the latest after 25 s. Without it a delete run or an import could start while the activation request is still in flight.
+- *The mutation sends `emoteSet.manage` and nothing else.* Every other permission group is `false`; the bot needs no more, and the consent test (AK108) shows that 7TV enforces the owner's side.
+- *Five editor states from the read:* `usableEditor`, `usableInvitation`, `absent`, `needsRepair`, `unreadable`. Only `absent` with a fine pointer writes. A usable state skips the mutation and goes to the Api (AK99 amendment: the request is sent after a confirmed mutation, or without one when a read started after the consent shows a usable state for the pair of owner and bot). After a failed or unresolved mutation nothing goes to the Api by itself; only a click on "Check now" after a read with a usable state does. At most one activation request per consent. A 429 on the mutation ends the run, there is no automatic resend. Why state instead of an error code: after switching off, the bot stays an editor in 7TV, so "already added" is the normal case on re-activation.
+- *`SheetDrag` honours `disableClose`.* The activation dialog is not dismissible by gesture while a write or request is in flight; before, a swipe closed the sheet and left the run without a visible owner.
+- *Recovery after an ambiguous answer only reads.* When the answer to the activation request is lost, the dialog shows the channel state and the settings section takes over; "Check again" never calls the activation route, because that could create a new request. The row carries no identifier of the attempt, and adding one would need a column.
+- *The observation window reads on opening and on every `wish.changed` and every 10 s, but not at its deadline;* a read still out at the deadline is discarded. Reads for the dialog use one sequenced reader, so an older answer never overwrites a newer one.
+
 ### 2026-11-29 — Wish bot routes: a guarded activation route with expected identities, a pending-only withdrawal, the effective mode on the read (#488)
 
 **Betrifft:** `src/EmotePurge.Api/Endpoints/WishBotEndpoints.cs` · `src/EmotePurge.Infrastructure/Services/WishBotService.cs` · `src/EmotePurge.Core/Services/IWishBotService.cs` · `src/EmotePurge.Core/Services/IWishService.cs` · `src/EmotePurge.Api/Endpoints/WishEndpoints.cs` · `src/EmotePurge.Api/Validation/ApiErrorCodes.cs` · `web/src/app/core/i18n/api-error.ts` · `tests/EmotePurge.Api.Tests/WishBotEndpointsTests.cs` · `tests/EmotePurge.Infrastructure.Tests/Integration/WishBotServiceTests.Channel.cs` · `docs/plans/Plan-488-Wunsch-Emotes-Bot-Frontend.md`

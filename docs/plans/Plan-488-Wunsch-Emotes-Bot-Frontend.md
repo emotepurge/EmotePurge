@@ -472,7 +472,7 @@ consent ─► targeting ─► token ─► preparing ─► writing ─► req
   wiederherstellen.
   - Der Anspruch `isSettling` endet mit dem Verlassen von `requesting` bzw. `reconciling`, spätestens nach 25 s.
 - **observing** (liest nur, kein Anspruch am Arbiter): ein Fenster von 60 s. Gelesen wird über den sequenzierten Leser
-  (2.7) bei jedem `wish.changed` des Kanals, alle 10 s und einmal bei Fristende. Entscheidung je angewandter Antwort
+  (2.7) bei jedem `wish.changed` des Kanals und alle 10 s; umgesetzt ist ein sofortiges Lesen beim Öffnen des Fensters und **kein** Lesen bei Fristende (ein am Fristende noch ausstehendes Lesen wird verworfen). Entscheidung je angewandter Antwort
   (Revision 2, R2-P2a), in dieser Reihenfolge:
   1. `activationPending` mit `activationRequestedAtUtc` = `S` → weiter beobachten.
   2. `activationPending` mit einem anderen Stempel → **`replaced`**: „die Anfrage wurde durch eine neuere ersetzt“. Die neue

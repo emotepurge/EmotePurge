@@ -2212,13 +2212,16 @@ it as pending, then `update`, then `list` again); key pair into the variables as
 `WISHES_PILOT_CHANNEL_IDS` on the stack, recreate the **worker first, then the api**; set the token on the admin page
 and wait for `valid`.
 
-Per channel, until the manager UI (child 5) exists, the owner of the channel does two things:
+Per channel, the manager normally uses the dialog in the Wishes section of the channel settings tab (child 5). By hand,
+the owner of the channel does two things:
 
 1. In 7TV, invite the bot account as an editor of the channel with the permission to manage emote sets. The bot
    **accepts an invitation only for a channel that asked for the bot mode** (or has it on); any other invitation stays
    open and untouched.
-2. As the broadcaster, a 7TV editor of the channel or a global admin, call `POST /api/channels/<name>/wishes/bot/activate`
-   (answers 202 with `activationPending: true`). The worker accepts the invitation, reads the editor state and
+2. As the broadcaster, a 7TV editor of the channel or a global admin, call `POST /api/channels/<name>/wishes/bot/activation`
+   with the body `{ "expectedBotSevenTvUserId": "<bot 7TV id>", "expectedTwitchChannelId": "<channel Twitch id>" }`
+   (both from `GET …/wishes/bot`; answers 202 with `activationPending: true`). The older `…/wishes/bot/activate` stays
+   reachable but binds no identities; use it only after the checks under "Upgrade and rollback (#488)". The worker accepts the invitation, reads the editor state and
    confirms the activation, normally within a minute. The call needs the caller to be covered by the pilot list (a
    global admin by id is always covered), else 403 `wish_bot_channel_not_listed`.
 
@@ -2367,6 +2370,42 @@ A `kept` hit means the reconcile has not linked the slot yet: resync the channel
 stays, check the set by hand. An open repair phase is cleared with the evidence query above, then by SQL. A channel
 with `BotInvitationAttemptAtUtc` is only resolved by a read of the new images with the bot account on; otherwise check
 in 7TV whether the bot became an editor and ask the owner to remove it if needed.
+
+### Upgrade and rollback (#488)
+
+The bot frontend (child 5) is one image: the api image carries the web bundle, the worker does not change and needs no
+new rollout. **No migration**, no new configuration, no new audit action. New: the route
+`POST …/wishes/bot/activation` (protected by expected identities), `DELETE …/wishes/bot/request` (withdraws a pending
+request only), four fields on `GET …/wishes/bot` (`mode`, `twitchChannelId`, `ownerSevenTvUserId`, `ownerLookup`) and the
+error code `wish_bot_account_changed`. `…/wishes/bot/activate` and `DELETE …/wishes/bot` are unchanged. With the bot
+switch off nothing of this shows in the UI.
+
+*Upgrade:* swap the api image. A tab opened before the swap has no bot UI; nothing to do. A tab opened before a
+**rollback** shows "reload the page" and sends nothing to 7TV or to the K4 routes (the protected route does not exist in
+the old image).
+
+*Rollback to the image from before child 5*, in this order while the child-5 image still runs:
+
+1. Turn the bot account's kill switch on (admin page). The worker then confirms no request and starts no acceptance; open
+   requests stay pending. Two limits: an acceptance send that already passed the lock runs to its end, and an acceptance
+   attempt already sent is resolved by a read even under the kill switch, so the bot can still become a 7TV editor.
+2. Withdraw open requests per channel through the section in the settings tab (the pending-only route). Channels with an
+   open request:
+
+   ```sql
+   SELECT "ChannelId" FROM "ChannelWishSettings"
+   WHERE "BotActivationRequestedAtUtc" IS NOT NULL AND NOT "BotModeEnabled";
+   ```
+
+   Afterwards check `activationError` of each channel via `GET …/wishes/bot`: `invitation_accepted_after_abort` means the
+   bot is an editor without the manager's consent; ask the owner to remove it in 7TV if that is not wanted.
+3. Swap the image.
+4. Turn the kill switch off again if the bot should keep running.
+
+*Not recommended:* cleaning up an open request with the old `DELETE …/wishes/bot` after the swap while the worker can
+still confirm; that is the race the new route removes (if the worker confirms in between, the `DELETE` switches the mode
+off and ends every bot ownership). If it must be done: kill switch first, then check by read that the mode is not
+active, then `DELETE`.
 
 ### Restoring a database dump with the bot account
 
