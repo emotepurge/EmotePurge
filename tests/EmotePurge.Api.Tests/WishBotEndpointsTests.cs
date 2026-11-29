@@ -24,6 +24,10 @@ public class WishBotEndpointsTests : IClassFixture<ApiFactory>
     private const string Channel = "handofblood";
     private const string Manager = "manager-1";
     private const string ActivatePath = $"/api/channels/{Channel}/wishes/bot/activate";
+    private const string ActivationPath = $"/api/channels/{Channel}/wishes/bot/activation";
+    private const string WithdrawPath = $"/api/channels/{Channel}/wishes/bot/request";
+    private const string Stamp = "2026-11-29T10:00:00.123456Z";
+    private const string ActivationBody = """{"expectedBotSevenTvUserId":"01BOT","expectedTwitchChannelId":"1001"}""";
     private const string BotPath = $"/api/channels/{Channel}/wishes/bot";
 
     private readonly ApiFactory _factory;
@@ -47,6 +51,209 @@ public class WishBotEndpointsTests : IClassFixture<ApiFactory>
             .Returns(WishCommandResult.Of(WishOutcome.Success));
         _factory.WishBot.DeactivateAsync(Arg.Any<string>(), Arg.Any<AuditActor>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(WishCommandResult.Of(WishOutcome.Success));
+        _factory.WishBot.ActivateGuardedAsync(
+                Arg.Any<string>(), Arg.Any<AuditActor>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(new WishCommandResult(WishOutcome.Success, ActivationRequestedAtUtc: DateTime.Parse(Stamp, null, System.Globalization.DateTimeStyles.AdjustToUniversal)));
+        _factory.WishBot.WithdrawRequestAsync(Arg.Any<string>(), Arg.Any<AuditActor>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(WishCommandResult.Of(WishOutcome.Success));
+    }
+
+    // ---- POST …/wishes/bot/activation (#488): same filter ladder as activate, plus the body contract ----
+
+    [Fact]
+    public async Task Activation_BotSwitchOff_SkipsTheFilter_AndTheHandlerAnswers409()
+    {
+        _factory.WishBot.ActivateGuardedAsync(
+                Arg.Any<string>(), Arg.Any<AuditActor>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(WishCommandResult.Of(WishOutcome.BotUnavailable));
+
+        var response = await SendAsync(_factory, "POST", ActivationPath, ActivationBody);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        await _factory.WishBot.DidNotReceiveWithAnyArgs().CheckActivationAccessAsync(default!, default!, default);
+    }
+
+    [Fact]
+    public async Task Activation_WishesOff_Answers404()
+    {
+        using var enabled = BotEnabled();
+        using var off = enabled.WithWebHostBuilder(b => b.UseSetting("Wishes:Enabled", "false"));
+
+        var response = await SendAsync(off, "POST", ActivationPath, ActivationBody);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(ApiErrorCodes.WishesDisabled, await ReadErrorCodeAsync(response));
+        Assert.Empty(_factory.WishBot.ReceivedCalls());
+    }
+
+    [Theory]
+    [InlineData(WishBotActivationAccess.NotListed, HttpStatusCode.Forbidden, ApiErrorCodes.WishBotChannelNotListed)]
+    [InlineData(WishBotActivationAccess.Forbidden, HttpStatusCode.Forbidden, ApiErrorCodes.WishBotActivationForbidden)]
+    [InlineData(WishBotActivationAccess.EditorUnavailable, HttpStatusCode.ServiceUnavailable, ApiErrorCodes.ForeignChannelSevenTvUnavailable)]
+    public async Task Activation_TheSameFiltersRefusals(WishBotActivationAccess access, HttpStatusCode status, string code)
+    {
+        using var enabled = BotEnabled();
+        _factory.WishBot.CheckActivationAccessAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new WishBotActivationCheck(access, "1001"));
+
+        var response = await SendAsync(enabled, "POST", ActivationPath, ActivationBody);
+
+        Assert.Equal(status, response.StatusCode);
+        Assert.Equal(code, await ReadErrorCodeAsync(response));
+        await _factory.WishBot.DidNotReceiveWithAnyArgs().ActivateGuardedAsync(default!, default!, default!, default!, default, default);
+    }
+
+    [Fact]
+    public async Task Activation_Allowed_Answers202WithTheStampAndHandsTheIdentitiesOn()
+    {
+        using var enabled = BotEnabled();
+
+        var response = await SendAsync(enabled, "POST", ActivationPath, ActivationBody);
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(json.RootElement.GetProperty("activationPending").GetBoolean());
+        Assert.Equal(Stamp, json.RootElement.GetProperty("activationRequestedAtUtc").GetString());
+        await _factory.WishBot.Received(1).ActivateGuardedAsync(
+            Channel, Arg.Is<AuditActor>(a => a.TwitchUserId == Manager), "01BOT", "1001", "1001", Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"expectedBotSevenTvUserId":"01BOT"}""")]
+    [InlineData("""{"expectedTwitchChannelId":"1001"}""")]
+    [InlineData("""{"expectedBotSevenTvUserId":"","expectedTwitchChannelId":"1001"}""")]
+    [InlineData("""{"expectedBotSevenTvUserId":"01BOT","expectedTwitchChannelId":5}""")]
+    [InlineData("not json")]
+    public async Task Activation_AMissingOrUnboundBody_Answers400InvalidRequestBody(string body)
+    {
+        using var enabled = BotEnabled();
+
+        var response = await SendAsync(enabled, "POST", ActivationPath, body);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(ApiErrorCodes.InvalidRequestBody, await ReadErrorCodeAsync(response));
+        await _factory.WishBot.DidNotReceiveWithAnyArgs().ActivateGuardedAsync(default!, default!, default!, default!, default, default);
+    }
+
+    [Fact]
+    public async Task Activation_AccountChanged_Answers409()
+    {
+        using var enabled = BotEnabled();
+        _factory.WishBot.ActivateGuardedAsync(
+                Arg.Any<string>(), Arg.Any<AuditActor>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(WishCommandResult.Of(WishOutcome.BotAccountChanged));
+
+        var response = await SendAsync(enabled, "POST", ActivationPath, ActivationBody);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(ApiErrorCodes.WishBotAccountChanged, await ReadErrorCodeAsync(response));
+    }
+
+    // The K4 route keeps its shape: an empty body, the old 202 body.
+    [Fact]
+    public async Task TheK4ActivateRoute_StillTakesNoBody_AndAnswersTheOldShape()
+    {
+        using var enabled = BotEnabled();
+
+        var response = await SendAsync(enabled, "POST", ActivatePath);
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.Equal("""{"activationPending":true}""", await response.Content.ReadAsStringAsync());
+        await _factory.WishBot.DidNotReceiveWithAnyArgs().ActivateGuardedAsync(default!, default!, default!, default!, default, default);
+    }
+
+    // ---- DELETE …/wishes/bot/request (#488): the manager filter only, the conflict comes from the service ----
+
+    [Fact]
+    public async Task Withdraw_Answers204_AndPassesTheStampUnchanged()
+    {
+        var response = await SendAsync(_factory, "DELETE", $"{WithdrawPath}?requestedAtUtc={Stamp}");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _factory.WishBot.Received(1).WithdrawRequestAsync(
+            Channel, Arg.Is<AuditActor>(a => a.TwitchUserId == Manager), DateTime.Parse(Stamp, null, System.Globalization.DateTimeStyles.AdjustToUniversal), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("?requestedAtUtc=")]
+    [InlineData("?requestedAtUtc=yesterday")]
+    public async Task Withdraw_AMissingOrUnreadableStamp_Answers400(string query)
+    {
+        var response = await SendAsync(_factory, "DELETE", WithdrawPath + query);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(ApiErrorCodes.InvalidRequestBody, await ReadErrorCodeAsync(response));
+        await _factory.WishBot.DidNotReceiveWithAnyArgs().WithdrawRequestAsync(default!, default!, default, default);
+    }
+
+    // The settings filter is not on this route: a moderator after the confirmation (the settings no longer allow them)
+    // gets the service's 409, not the 403 the filter would have given, and the service is asked.
+    [Fact]
+    public async Task Withdraw_AModeratorAfterTheConfirmation_Answers409AlreadyActive_Not403()
+    {
+        _factory.Wishes.CanChangeSettingsAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(false);
+        _factory.WishBot.WithdrawRequestAsync(Arg.Any<string>(), Arg.Any<AuditActor>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(WishCommandResult.Of(WishOutcome.BotAlreadyActive));
+
+        var response = await SendAsync(_factory, "DELETE", $"{WithdrawPath}?requestedAtUtc={Stamp}");
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(ApiErrorCodes.WishBotAlreadyActive, await ReadErrorCodeAsync(response));
+        await _factory.Wishes.DidNotReceiveWithAnyArgs().CanChangeSettingsAsync(default!, default!, default, default);
+    }
+
+    // The same moderator on DELETE …/wishes/bot still gets the settings filter's 403, and the service is not asked.
+    [Fact]
+    public async Task TheK4Delete_StillRefusesTheSameModerator_With403()
+    {
+        _factory.Wishes.CanChangeSettingsAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        var response = await SendAsync(_factory, "DELETE", BotPath);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        await _factory.WishBot.DidNotReceiveWithAnyArgs().DeactivateAsync(default!, default!, default, default);
+        await _factory.WishBot.DidNotReceiveWithAnyArgs().WithdrawRequestAsync(default!, default!, default, default);
+    }
+
+    // An enabled channel in the fallback (the account is unavailable): the same answer; the service decides on the row.
+    [Fact]
+    public async Task Withdraw_AnEnabledChannelInTheFallback_Answers409AlreadyActive()
+    {
+        _factory.WishBot.WithdrawRequestAsync(Arg.Any<string>(), Arg.Any<AuditActor>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(WishCommandResult.Of(WishOutcome.BotAlreadyActive));
+
+        var response = await SendAsync(_factory, "DELETE", $"{WithdrawPath}?requestedAtUtc={Stamp}");
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(ApiErrorCodes.WishBotAlreadyActive, await ReadErrorCodeAsync(response));
+    }
+
+    [Fact]
+    public async Task Withdraw_AnotherStamp_Answers409StateConflict()
+    {
+        _factory.WishBot.WithdrawRequestAsync(Arg.Any<string>(), Arg.Any<AuditActor>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(WishCommandResult.Of(WishOutcome.StateConflict));
+
+        var response = await SendAsync(_factory, "DELETE", $"{WithdrawPath}?requestedAtUtc={Stamp}");
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(ApiErrorCodes.WishStateConflict, await ReadErrorCodeAsync(response));
+    }
+
+    [Fact]
+    public async Task Withdraw_WishesOff_Answers404()
+    {
+        using var enabled = BotEnabled();
+        using var off = enabled.WithWebHostBuilder(b => b.UseSetting("Wishes:Enabled", "false"));
+
+        var response = await SendAsync(off, "DELETE", $"{WithdrawPath}?requestedAtUtc={Stamp}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(ApiErrorCodes.WishesDisabled, await ReadErrorCodeAsync(response));
     }
 
     // ---- activate: the activation filter (E24, [W12]) ----

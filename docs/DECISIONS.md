@@ -10,6 +10,19 @@ Zwei Dinge sind beim Verschieben hinzugekommen, beide außerhalb des historische
 
 ---
 
+### 2026-11-29 — Wish bot routes: a guarded activation with expected identities, a pending-only withdrawal, the effective mode on the read (#488)
+
+**Betrifft:** `src/EmotePurge.Api/Endpoints/WishBotEndpoints.cs` · `src/EmotePurge.Infrastructure/Services/WishBotService.cs` · `src/EmotePurge.Core/Services/IWishBotService.cs` · `src/EmotePurge.Api/Validation/ApiErrorCodes.cs` · `web/src/app/core/i18n/api-error.ts` · `tests/EmotePurge.Api.Tests/WishBotEndpointsTests.cs` · `tests/EmotePurge.Infrastructure.Tests/Integration/WishBotServiceTests.Channel.cs` · `docs/plans/Plan-488-Wunsch-Emotes-Bot-Frontend.md`
+
+K5 adds two routes next to the K4 ones and four fields to the read; the K4 routes stay exactly as they are. No migration.
+
+- *`GET …/wishes/bot` carries `mode`, `twitchChannelId`, `ownerSevenTvUserId` and `ownerLookup`* (the owner only with `includeOwner=true`, so the reads while watching never call 7TV). `mode` is the effective state from the same reader `WishDto.mode` uses.
+- *`POST …/wishes/bot/activation`* takes `{ expectedBotSevenTvUserId, expectedTwitchChannelId }` (both required, else 400 `invalid_request_body`) behind the same activation filter as `activate`. Behind the channel lock a row with another Twitch id is 404 `channel_not_found`, another current bot id is 409 `wish_bot_account_changed` (new code), checked **before** "already active", with nothing written, no event and no nudge. The browser invites the 7TV account it read; the answer is never a success for a different account. The 202 carries `activationRequestedAtUtc`, the stored request stamp, which the browser watches and may withdraw. The shared core now truncates that stamp to microseconds before writing (Postgres keeps no finer), so the 202, the read and the worker's copy into `activatedAtUtc` are the same string.
+- *Why new routes instead of changed ones.* A rollback image does not know the new route and answers a K5 tab with 404 instead of an unchecked 202; a changed `activate` would have silently dropped the identity check in that direction. For the same reason `DELETE …/wishes/bot` is not given a parameter: a lost parameter would turn a withdrawal into a switch-off that ends every bot ownership.
+- *`DELETE …/wishes/bot/request?requestedAtUtc=<stamp>`* withdraws a pending request and nothing else. It sits behind the manager filter only, not the settings filter: that filter reads the stored activation and would answer a moderator 403 after the bot was confirmed, before the service can say 409. It grants nothing new: the first check behind the lock is `BotModeEnabled` (also in the fallback) and answers 409 `wish_bot_already_active` with nothing written, for every caller; an active row is never touched. No request is a 204 without audit; another stamp is 409 `wish_state_conflict`; otherwise it does what the "request only" branch of `DELETE …/wishes/bot` does (shared code, audit `wish.botDeactivate` with `pendingOnly`, one `wish.changed`, an open acceptance attempt stays unresolved).
+- *The K4 routes* `POST …/wishes/bot/activate` and `DELETE …/wishes/bot` keep route, filters, body and answer. The frontend never calls `activate`; whether it goes after the rollback window is an operator question.
+- *Api and web ship together.* The web code needs the new fields and routes; an older Api answers it without `mode`, which the page treats as a version mismatch and offers no buttons.
+
 ### 2026-11-29 — The manager's 7TV editor mutation and the consent test behind bot mode (#488, AK97 and AK108)
 
 **Betrifft:** `docs/nachtlaeufe/probe-488-ak97-2026-11-29.md` · `docs/superpowers/specs/2026-11-17-wunsch-emotes-spec.md` · `web/src/app/core/seven-tv/seven-tv-editor.service.ts`

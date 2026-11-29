@@ -2731,6 +2731,7 @@
       "wish_bot_unavailable": "Der Wunsch-Bot kann in diesem Kanal gerade nicht arbeiten. Entscheide von Hand oder versuche es später erneut.",
       "wish_bot_channel_not_listed": "Dieser Kanal ist für den Wunsch-Bot nicht freigegeben. Hier kann ihn nur ein globaler Admin aktivieren.",
       "wish_bot_activation_forbidden": "Den Wunsch-Bot aktivieren dürfen der Broadcaster, ein globaler Admin und Moderatoren, die in 7TV Editor dieses Kanals sind.",
+      "wish_bot_account_changed": "Das Bot-Konto hat sich geändert, seit du die Einladung vorbereitet hast. Lade den Dialog neu und lade das aktuelle Bot-Konto ein.",
       "wish_bot_already_active": "Der Wunsch-Bot ist in diesem Kanal bereits aktiv.",
       "wish_not_bot_owned": "Diesen Eintrag hat nicht der Bot hinzugefügt, deshalb entfernt er ihn nicht. Entferne ihn von Hand.",
       "wish_start_unconfirmed": "Das Startdatum dieses Wunsches ist noch nicht bestätigt, deshalb entfernt der Bot ihn noch nicht. Versuche es später erneut oder entscheide von Hand.",

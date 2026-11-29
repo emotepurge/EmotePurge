@@ -49,6 +49,32 @@ public interface IWishBotService
         string channelName, AuditActor actor, string? checkedTwitchChannelId = null, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// <c>POST …/wishes/bot/activation</c> (plan 488 2.1 (b)): the guarded activation. Behind the channel lock the same
+    /// steps as <see cref="ActivateAsync"/>, with two identities the browser read checked first: a row whose Twitch id is
+    /// not <paramref name="expectedTwitchChannelId"/> is <see cref="WishOutcome.ChannelNotFound"/>, and a bot account
+    /// whose current 7TV id is not <paramref name="expectedBotSevenTvUserId"/> is <see cref="WishOutcome.BotAccountChanged"/>
+    /// (before "already active"; nothing written, no event, no nudge). Success carries the stored request stamp in
+    /// <see cref="WishCommandResult.ActivationRequestedAtUtc"/>, also for a request that was reused.
+    /// </summary>
+    Task<WishCommandResult> ActivateGuardedAsync(
+        string channelName,
+        AuditActor actor,
+        string expectedBotSevenTvUserId,
+        string expectedTwitchChannelId,
+        string? checkedTwitchChannelId = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// <c>DELETE …/wishes/bot/request</c> (plan 488 2.1 (c)): withdraws a pending request, and nothing else. Behind the
+    /// channel lock: an activated row → <see cref="WishOutcome.BotAlreadyActive"/> and nothing written, whoever asks and
+    /// whatever the effective mode; no request → success without a write; a request with another stamp than
+    /// <paramref name="requestedAtUtc"/> → <see cref="WishOutcome.StateConflict"/>; otherwise as the "request only" branch
+    /// of <see cref="DeactivateAsync"/> (audit <c>wish.botDeactivate</c> with <c>pendingOnly</c>, one <c>wish.changed</c>).
+    /// </summary>
+    Task<WishCommandResult> WithdrawRequestAsync(
+        string channelName, AuditActor actor, DateTime requestedAtUtc, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// <c>DELETE …/wishes/bot</c> (plan 2.9): behind the channel lock D7 is asked again on the stored row
     /// (<see cref="WishOutcome.SettingsRestricted"/>). Neither activated nor requested → success without a write. A
     /// pending request only → the request is cancelled. An activation → switched off, every bot ownership in the channel

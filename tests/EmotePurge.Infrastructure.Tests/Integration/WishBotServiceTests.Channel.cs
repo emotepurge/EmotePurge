@@ -928,6 +928,290 @@ public partial class WishBotServiceTests
         Assert.False(await RealSut().IsModeAvailableAsync(channel.Name, false));
     }
 
+    // ------------------------------------------------------------------------------------ guarded activation (#488)
+
+    [Fact]
+    public async Task ActivateGuarded_MatchingIdentities_RecordsTheRequest_AndCarriesTheStamp()
+    {
+        var channel = await SeedChannelRowAsync();
+
+        var result = await Sut().ActivateGuardedAsync(channel.Name, ModActor, BotA, channel.TwitchId);
+
+        Assert.Equal(WishOutcome.Success, result.Outcome);
+        Assert.Equal(Now, result.ActivationRequestedAtUtc);
+        var row = (await SettingsAsync(channel))!;
+        Assert.Equal((Now, BotA), (row.BotActivationRequestedAtUtc, row.BotConsentSevenTvUserId));
+        AssertSignalledOnce(channel);
+    }
+
+    [Fact]
+    public async Task ActivateGuarded_AnotherBotId_IsAccountChanged_AndWritesNothing()
+    {
+        var channel = await SeedBotChannelAsync(s => s.BotActivationError = WishBotChannelReasons.NotEditor);
+        var before = await SettingsSnapshotAsync(channel);
+
+        var result = await Sut().ActivateGuardedAsync(channel.Name, ModActor, BotB, channel.TwitchId);
+
+        Assert.Equal(WishOutcome.BotAccountChanged, result.Outcome);
+        Assert.Null(result.ActivationRequestedAtUtc);
+        Assert.Equal(before, await SettingsSnapshotAsync(channel));
+        Assert.Empty(await AuditAsync(channel));
+        AssertNoSignal();
+    }
+
+    [Fact]
+    public async Task ActivateGuarded_AnotherTwitchId_IsChannelNotFound_AndWritesNothing()
+    {
+        var channel = await SeedChannelRowAsync();
+
+        var result = await Sut().ActivateGuardedAsync(channel.Name, ModActor, BotA, channel.TwitchId + "1");
+
+        Assert.Equal(WishOutcome.ChannelNotFound, result.Outcome);
+        Assert.Null(await SettingsAsync(channel));
+        AssertNoSignal();
+    }
+
+    // The mismatch is never answered as a success: it wins against "already active".
+    [Fact]
+    public async Task ActivateGuarded_AnotherBotId_WinsAgainstAlreadyActive()
+    {
+        var channel = await SeedBotChannelAsync(s =>
+        {
+            s.BotModeEnabled = true;
+            s.BotModeActivatedByTwitchUserId = Activator;
+            s.BotConsentSevenTvUserId = BotA;
+        });
+        var before = await SettingsSnapshotAsync(channel);
+
+        Assert.Equal(WishOutcome.BotAccountChanged, (await Sut().ActivateGuardedAsync(channel.Name, ModActor, BotB, channel.TwitchId)).Outcome);
+        Assert.Equal(WishOutcome.BotAlreadyActive, (await Sut().ActivateGuardedAsync(channel.Name, ModActor, BotA, channel.TwitchId)).Outcome);
+        Assert.Equal(before, await SettingsSnapshotAsync(channel));
+        AssertNoSignal();
+    }
+
+    // The account switched between the read the browser acted on and the call (a hand PUT on the account state).
+    [Fact]
+    public async Task ActivateGuarded_AnAccountSwitchedBetweenReadAndCall_IsAccountChanged()
+    {
+        var channel = await SeedChannelRowAsync();
+        var account = AccountA;
+        var availability = Substitute.For<IWishBotAvailability>();
+        availability.GetStateAsync(Arg.Any<CancellationToken>()).Returns(_ => account);
+        var sut = Build(availability, "*", CreateDb());
+
+        Assert.True((await sut.ActivateGuardedAsync(channel.Name, ModActor, BotA, channel.TwitchId)).IsSuccess);
+        account = new BotAccountAvailabilityState(true, BotB, 4);
+        var second = await sut.ActivateGuardedAsync(channel.Name, ModActor, BotA, channel.TwitchId);
+
+        Assert.Equal(WishOutcome.BotAccountChanged, second.Outcome);
+        Assert.Equal(BotA, (await SettingsAsync(channel))!.BotConsentSevenTvUserId);
+    }
+
+    [Fact]
+    public async Task ActivateGuarded_AReusedRequest_CarriesTheStoredStamp()
+    {
+        var stored = Now.AddMinutes(-3);
+        var channel = await SeedBotChannelAsync(s =>
+        {
+            s.BotActivationRequestedAtUtc = stored;
+            s.BotActivationRequestedByTwitchUserId = Activator;
+            s.BotConsentSevenTvUserId = BotA;
+        });
+
+        var result = await Sut().ActivateGuardedAsync(channel.Name, ModActor, BotA, channel.TwitchId);
+
+        Assert.Equal(stored, result.ActivationRequestedAtUtc);
+        Assert.Equal(Activator, (await SettingsAsync(channel))!.BotActivationRequestedByTwitchUserId);
+    }
+
+    // K1: a clock with ticks below the microsecond. Without the truncation in the core, the 202 carries 100-ns ticks that
+    // Postgres never stores, and the string the browser compares with the read and with activatedAtUtc differs.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ActivateGuarded_StampsAtDatabasePrecision_SoTheSameStringComesBackFromTheReadAndTheConfirmation(bool reused)
+    {
+        _clock.SetUtcNow(new DateTimeOffset(Now.AddTicks(7)));
+        var channel = await SeedBotChannelAsync(reused
+            ? s =>
+            {
+                s.BotActivationRequestedAtUtc = Now.AddMinutes(-2).AddTicks(30);
+                s.BotActivationRequestedByTwitchUserId = Activator;
+                s.BotConsentSevenTvUserId = BotA;
+            }
+        : null);
+
+        var result = await Sut().ActivateGuardedAsync(channel.Name, ModActor, BotA, channel.TwitchId);
+
+        var stamp = result.ActivationRequestedAtUtc!.Value;
+        Assert.Equal(0, stamp.Ticks % 10);
+        var fromResult = JsonSerializer.Serialize(stamp);
+        var read = (await Sut().GetChannelAsync(channel.Name, Caller(Moderator)))!;
+        Assert.Equal(fromResult, JsonSerializer.Serialize(read.ActivationRequestedAtUtc));
+        await using (var worker = CreateDb())
+        {
+            // What the runner's confirmation does (Confirm): the request stamp becomes the activation stamp.
+            await worker.ChannelWishSettings.Where(s => s.ChannelId == channel.Id).ExecuteUpdateAsync(u => u
+                .SetProperty(s => s.BotModeEnabled, true)
+                .SetProperty(s => s.BotModeActivatedAtUtc, s => s.BotActivationRequestedAtUtc));
+        }
+
+        var confirmed = (await Sut().GetChannelAsync(channel.Name, Caller(Moderator)))!;
+        Assert.Equal(fromResult, JsonSerializer.Serialize(confirmed.ActivatedAtUtc));
+    }
+
+    // ------------------------------------------------------------------------------------ withdraw request (#488)
+
+    [Fact]
+    public async Task Withdraw_AMatchingStamp_CancelsThePendingRequest_PendingOnly()
+    {
+        var channel = await SeedBotChannelAsync(s =>
+        {
+            s.BotActivationRequestedAtUtc = Now.AddMinutes(-1);
+            s.BotActivationRequestedByTwitchUserId = Activator;
+            s.BotConsentSevenTvUserId = BotA;
+        });
+
+        var result = await Sut().WithdrawRequestAsync(channel.Name, ModActor, Now.AddMinutes(-1));
+
+        Assert.True(result.IsSuccess);
+        var row = (await SettingsAsync(channel))!;
+        Assert.Equal((null, null, false), (row.BotActivationRequestedAtUtc, row.BotConsentSevenTvUserId, row.BotModeEnabled));
+        var audit = Assert.Single(await AuditAsync(channel));
+        Assert.Equal(AuditActions.WishBotDeactivate, audit.Action);
+        AssertDetails("""{"pendingOnly":true}""", audit);
+        AssertPublishedOnce(channel);
+    }
+
+    [Theory]
+    [InlineData("moderator", false)]
+    [InlineData("activator", false)]
+    [InlineData("broadcaster", false)]
+    [InlineData("moderator", true)]
+    [InlineData("broadcaster", true)]
+    public async Task Withdraw_AnActivatedRow_IsAlreadyActive_ForEveryCaller_AndTouchesNothing(string caller, bool fallback)
+    {
+        var channel = await SeedBotChannelAsync(s =>
+        {
+            s.BotModeEnabled = true;
+            s.BotModeActivatedByTwitchUserId = Activator;
+            s.BotActivationRequestedAtUtc = Now.AddMinutes(-1);
+            s.BotConsentSevenTvUserId = BotA;
+        });
+        var wishId = await SeedBotWishAsync(channel, WishStatus.Active, w => Own(w, queued: true));
+        var rowBefore = await SettingsSnapshotAsync(channel);
+        var wishBefore = await WishSnapshotAsync(wishId);
+        var actor = caller switch
+        {
+            "activator" => new AuditActor(Activator, "activator"),
+            "broadcaster" => new AuditActor(channel.TwitchId, "broadcaster"),
+            _ => ModActor,
+        };
+
+        // `fallback`: the account is unavailable, so the effective mode is the fallback; the stored activation still decides.
+        var sut = Sut(fallback ? BotAccountAvailabilityState.Unavailable : null);
+        var result = await sut.WithdrawRequestAsync(channel.Name, actor, Now.AddMinutes(-1));
+
+        Assert.Equal(WishOutcome.BotAlreadyActive, result.Outcome);
+        Assert.Equal(rowBefore, await SettingsSnapshotAsync(channel));
+        Assert.Equal(wishBefore, await WishSnapshotAsync(wishId));
+        Assert.Empty(await AuditAsync(channel));
+        AssertNoSignal();
+    }
+
+    // The runner confirmed between the click and the lock (test SQL, as in the Deactivate case): 409, nothing changed.
+    [Fact]
+    public async Task Withdraw_AConfirmationBeforeTheLock_IsAlreadyActive_AndTheActivationStays()
+    {
+        var channel = await SeedBotChannelAsync(s => s.BotActivationRequestedAtUtc = Now.AddMinutes(-1));
+        await using (var worker = CreateDb())
+        {
+            await worker.ChannelWishSettings.Where(s => s.ChannelId == channel.Id).ExecuteUpdateAsync(u => u
+                .SetProperty(s => s.BotModeEnabled, true)
+                .SetProperty(s => s.BotModeActivatedByTwitchUserId, Activator)
+                .SetProperty(s => s.BotActivationRequestedAtUtc, (DateTime?)null));
+        }
+
+        var before = await SettingsSnapshotAsync(channel);
+
+        var result = await Sut().WithdrawRequestAsync(channel.Name, ModActor, Now.AddMinutes(-1));
+
+        Assert.Equal(WishOutcome.BotAlreadyActive, result.Outcome);
+        Assert.Equal(before, await SettingsSnapshotAsync(channel));
+        AssertNoSignal();
+    }
+
+    [Fact]
+    public async Task Withdraw_AnotherStamp_IsStateConflict_AndTheRequestStays()
+    {
+        var channel = await SeedBotChannelAsync(s =>
+        {
+            s.BotActivationRequestedAtUtc = Now.AddMinutes(-1);
+            s.BotConsentSevenTvUserId = BotA;
+        });
+        var before = await SettingsSnapshotAsync(channel);
+
+        var result = await Sut().WithdrawRequestAsync(channel.Name, ModActor, Now.AddMinutes(-2));
+
+        Assert.Equal(WishOutcome.StateConflict, result.Outcome);
+        Assert.Equal(before, await SettingsSnapshotAsync(channel));
+        Assert.Empty(await AuditAsync(channel));
+        AssertNoSignal();
+    }
+
+    [Fact]
+    public async Task Withdraw_WithoutARequest_IsSuccess_WithoutAuditOrEvent()
+    {
+        var withRow = await SeedBotChannelAsync();
+        var withoutRow = await SeedChannelRowAsync();
+
+        Assert.True((await Sut().WithdrawRequestAsync(withRow.Name, ModActor, Now)).IsSuccess);
+        Assert.True((await Sut().WithdrawRequestAsync(withoutRow.Name, ModActor, Now)).IsSuccess);
+
+        Assert.Empty(await AuditAsync(withRow));
+        AssertNoSignal();
+    }
+
+    [Fact]
+    public async Task Withdraw_WithAnOpenAcceptanceAttempt_LeavesItUnresolved_AsDeactivateDoes()
+    {
+        var attemptedAt = Now.AddMinutes(-20);
+        var channel = await SeedBotChannelAsync(s =>
+        {
+            s.BotActivationRequestedAtUtc = Now.AddMinutes(-1);
+            s.BotConsentSevenTvUserId = BotA;
+            s.BotInvitationAttemptAtUtc = attemptedAt;
+        });
+
+        Assert.True((await Sut().WithdrawRequestAsync(channel.Name, ModActor, Now.AddMinutes(-1))).IsSuccess);
+
+        var row = (await SettingsAsync(channel))!;
+        Assert.Equal((null, attemptedAt, BotA, WishBotChannelReasons.InvitationAcceptUnresolved),
+            (row.BotActivationRequestedAtUtc, row.BotInvitationAttemptAtUtc, row.BotConsentSevenTvUserId, row.BotActivationError));
+        AssertDetails("""{"pendingOnly":true,"invitationAcceptUnresolved":true}""", Assert.Single(await AuditAsync(channel)));
+    }
+
+    // The acceptance takes effect after the withdrawal: the runner's read resolves the open attempt (the existing
+    // resolution, covered in WishBotPassTests) and the managers see invitation_accepted_after_abort; the withdrawal
+    // itself only has to leave attempt and binding for it.
+    [Fact]
+    public async Task Withdraw_ThenALateAcceptance_StaysResolvableByTheRunner()
+    {
+        var channel = await SeedBotChannelAsync(s =>
+        {
+            s.BotActivationRequestedAtUtc = Now.AddMinutes(-1);
+            s.BotConsentSevenTvUserId = BotA;
+            s.BotInvitationAttemptAtUtc = Now.AddMinutes(-2);
+        });
+
+        await Sut().WithdrawRequestAsync(channel.Name, ModActor, Now.AddMinutes(-1));
+
+        var row = (await SettingsAsync(channel))!;
+        Assert.NotNull(row.BotInvitationAttemptAtUtc);
+        Assert.Equal(BotA, row.BotConsentSevenTvUserId);
+        Assert.False(row.BotModeEnabled);
+    }
+
     // ------------------------------------------------------------------------------------ helpers (channel part)
 
     private WishBotService Sut(BotAccountAvailabilityState? account = null, string pilot = "*", AppDbContext? db = null)

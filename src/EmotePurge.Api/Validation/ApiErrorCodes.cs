@@ -289,6 +289,8 @@ internal static class ApiErrorCodes
     public const string WishBotActivationForbidden = "wish_bot_activation_forbidden";
     // 409 from activate: the bot mode is active already; the activator is never overwritten.
     public const string WishBotAlreadyActive = "wish_bot_already_active";
+    // 409 from the guarded activation: the bot account's 7TV id is not the one the caller invited (#488).
+    public const string WishBotAccountChanged = "wish_bot_account_changed";
     // 409 from bot-remove: the bot does not own the wish.
     public const string WishNotBotOwned = "wish_not_bot_owned";
     // 409 from bot-remove: the wish's start is only provisional.

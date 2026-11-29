@@ -2731,6 +2731,7 @@
       "wish_bot_unavailable": "The wish bot cannot work in this channel right now. Decide by hand or try again later.",
       "wish_bot_channel_not_listed": "This channel is not released for the wish bot. Only a global admin can activate it here.",
       "wish_bot_activation_forbidden": "The wish bot can be activated by the broadcaster, a global admin and moderators who are 7TV editors of this channel.",
+      "wish_bot_account_changed": "The bot account changed since you prepared the invitation. Reopen the dialog and invite the current bot account.",
       "wish_bot_already_active": "The wish bot is already active in this channel.",
       "wish_not_bot_owned": "The bot did not add this entry, so it does not remove it. Remove it by hand.",
       "wish_start_unconfirmed": "The start date of this wish is not confirmed yet, so the bot does not remove it yet. Try again later or decide by hand.",
