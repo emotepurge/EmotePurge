@@ -4,12 +4,12 @@ Erstellt am 2026-11-29 im Worktree `EmotePurge-wt-488` (Branch `feat/488-wish-bo
 plus die Probe-Notizen `78ad448b` und `36d99e81`). K1 bis K3 und K6 sind live, K4 PR 1 und PR 2 sind gemergt (#507, #518),
 der Bot-Schalter ist auf Prod aus. Alle Codestellen dieses Plans sind an diesem Stand gelesen.
 
-**Status: Revision 1 (2026-11-29).** Revision 0 (`e98a311f`) wurde von Codex Sol adversarial geprüft (needs-attention,
-3 × P1, 7 × P2, 2 × P3); der Betreiber hat danach entschieden (Tabelle „Revision 1“). Alle zwölf Befunde sind übernommen,
-zwei davon mit einer begründeten Einschränkung. Wesentliche Änderungen: K5 bekommt zwei Backend-Tasks (migrationsfrei), der
-Vorab-Read kennt fünf Zustände nach K4s Editor-Urteil, „Erneut prüfen“ liest nur noch, Zurückziehen ist eine eigene bedingte
-Route, die Token-Eingabe ist ein Schritt im Dialog, der Arbiter-Anspruch reicht bis zum Ende der Api-Abwicklung. Eine zweite
-Sol-Runde über diese Revision entscheidet der Orchestrator.
+**Status: Revision 2 (2026-11-29).** Revision 0 (`e98a311f`) und Revision 1 (`5f317e2b`) wurden von Codex Sol adversarial
+geprüft. Runde 1: 3 × P1, 7 × P2, 2 × P3, alle übernommen, zwei eingeschränkt (Tabelle „Revision 1“). Runde 2: 2 × P1,
+5 × P2, alle sieben übernommen nach den Leitplanken des Betreibers (Tabelle „Revision 2“); Sol hat dabei P2-4, P2-5, P2-10,
+P3-11, P3-12 sowie das Nur-Lesen-Recheck und das Nur-Anfrage-Zurückziehen als geschlossen bestätigt. Eine dritte Sol-Runde
+ist nicht vorgesehen; der Orchestrator prüft Revision 2 auf Vollständigkeit. **Wo die Tabelle „Revision 1“ und der Text
+darunter auseinandergehen, gilt der Text (Stand Revision 2).**
 
 Quellen: [Spec](../superpowers/specs/2026-11-17-wunsch-emotes-spec.md) Abschnitt 5, E17, E19, E24, „K4: Bot-Backend“
 (Kanal-Api) und „K5: Bot-Frontend“ (AK97 bis AK108); [Plan-487](Plan-487-Wunsch-Emotes-Bot-Backend.md) 1.3, 2.3, 2.5b, 2.9;
@@ -21,6 +21,23 @@ Quellen: [Spec](../superpowers/specs/2026-11-17-wunsch-emotes-spec.md) Abschnitt
 Sprache: Plan deutsch. Code, Kommentare, Commits, PR, Übersetzungsschlüssel und DECISIONS-Eintrag englisch; Locale-Texte de
 und en.
 
+### Revision 2 (2026-11-29): Sol-Runde 2 und Leitplanken des Betreibers
+
+| Sol R2 | Befund (kurz) | Ergebnis | Wo |
+|---|---|---|---|
+| R2-P1a | Nach verlorener Antwort spielt „Erneut versuchen“ den POST neu ab, auch nach einem Zurückziehen; ein strukturiertes 500 gilt als endgültige Ablehnung | übernommen: Wiederherstellung liest nur. Jeder Transportfehler und jedes 5xx (auch mit `unexpected_error`) wird per `GET` abgeglichen; „Erneut versuchen“ entfällt; ein neuer POST entsteht nur aus einem frischen Zustimmungsdurchgang | 2.5 (`requesting`, `reconciling`, `unresolved`), T5, T9 Fall 9 |
+| R2-P1b | Rollback nimmt den Identitätsschutz still weg; das alte `DELETE` holt den Wettlauf zurück | übernommen: der geschützte POST liegt auf einer **neuen** Route, die das Rollback-Image nicht kennt; die K4-Route bleibt unverändert; beide Richtungen des Versionsversatzes durchgespielt; Aufräumen im Rollback nur nach Ruhigstellen der Bestätigung | 2.1 (b), 2.12, 6, T2, T3, T5, T9 Fall 10, T11 |
+| R2-P2a | Der Dialog bestätigt eine Ersatzanfrage oder einen Bot im Rückfall | übernommen: Stempel fest, Ersatz wird gemeldet, Erfolg nur bei passenden Ziel-IDs und `activatedAtUtc` = Stempel, Rückfall eigener Endzustand | 2.5 (`observing`), T5 |
+| R2-P2b | Der Settings-Filter fängt den 409 des Zurückziehens ab | übernommen: die Route liegt nur hinter dem Verwalter-Filter, der Konflikt fällt unter dem Lock an `BotModeEnabled` | 2.1 (c), T2 |
+| R2-P2c | Nach einer 429-Pause sendet der Browser mit veralteter Prüfung | übernommen: vor **jedem** Senden Verfügbarkeit und Editor-Zustand des genauen Paares neu, gesendet wird nur bei frischem `absent` | 2.2, T4 |
+| R2-P2d | Der Token-Schritt kann das Ziel einer zugestimmten Aktion still austauschen | übernommen: die drei IDs werden an den zugestimmten Versuch gepinnt; ändert sich eine, zurück zur Zustimmung | 2.5 (`Ziel`), T5, T6 |
+| R2-P2e | Rückfallhinweis ohne manuelle Aktionen in den Listen | übernommen: ein Moduswechsel im Leser lädt Offen, Laufend und die Zusammenfassung neu | 2.7, 2.8, T3, T8 |
+| R2 „Next steps“ | verlorene Antwort mit Zurückziehen und Rollback bei offenem Tab als Freigabe-Szenarien | übernommen: Playwright-Fälle 9 und 10 sind Freigabe-Gates; der Rollback bei offenem Tab zusätzlich live (L20 bis L22) | T9, 5.2, 6 |
+
+Keine Ablehnung. Kein Vertrag ändert sich grundlegend über die Leitplanken hinaus; zwei Folgen daraus, die sichtbar sind:
+Der Dialog kennt statt „Erneut versuchen“ den Endzustand `unresolved`, und er unterscheidet am Ende `confirmed`,
+`confirmedFallback`, `replaced` und `alreadyActive`.
+
 ### Revision 1 (2026-11-29): Sol-Runde 1 und Betreiberentscheidungen
 
 Betreiberentscheidungen (verbindlich):
@@ -29,7 +46,7 @@ Betreiberentscheidungen (verbindlich):
 |---|---|---|
 | BE1 | Kleine, migrationsfreie Ergänzungen an den K4-Bot-Routen gehören in K5; „kein Backend außer K4“ ist aufgehoben | 2.1, T1, T2, T10 (Spec-Nachtrag) |
 | BE2 | `GET …/wishes/bot` liefert die 7TV-ID des Kanalinhabers (über die Twitch-ID aufgelöst) und den tatsächlichen Kanalmodus aus `WishBotChannelState` | 2.1 (a) |
-| BE3 | `activate` nimmt die erwartete Bot-7TV-ID entgegen und antwortet bei Abweichung unter dem Kanal-Lock 409 mit neuem Code | 2.1 (b) |
+| BE3 | Die Aktivierung nimmt die erwartete Bot-7TV-ID entgegen und antwortet bei Abweichung unter dem Kanal-Lock 409 mit neuem Code (seit Revision 2 auf eigener Route) | 2.1 (b) |
 | BE4 | Ein Zurückziehen, das nur eine offene Anfrage beendet und 409 antwortet, wenn der Modus inzwischen aktiv ist | 2.1 (c) |
 | BE5 | B2: `activate` ohne Mutation ist erlaubt, wenn ein frisches Lesen den Bot als nutzbaren Editor oder als Einladung mit `emoteSet.manage` zeigt; nach einer gescheiterten Mutation geht nichts automatisch an die Api; AK99 bekommt einen Nachtrag | 2.4 |
 | BE6 | B1 und B3 aus Revision 0 sind durch BE2 ersetzt; B4 bleibt im Live-Durchgang | 9 |
@@ -110,6 +127,7 @@ K4s Editor-Urteil (`BotAccountEditorEntry.Of`, `IBotAccountEditorCheck.cs:50-65`
 | A10 | Rückfallweg „nur Jetzt prüfen“ ohne Bedingung | – | Der Prüfweg hängt immer an einem gelesenen, nutzbaren Zustand (2.4) |
 | A11 | „kein Backend außer K4“ | – | aufgehoben (BE1) |
 | A12 | Abschalten und Zurückziehen über dieselbe Route | `DELETE …/wishes/bot` unterscheidet nicht, was der Aufrufer gesehen hat | eigene Route (BE4); `DELETE` bleibt, wie es ist |
+| A13 | `activate` als einzige Aktivierungsroute | bindet die Bot-ID, die unter dem Lock gilt | eigene, geschützte Route `…/wishes/bot/activation` (BE3, Revision 2); `activate` bleibt, wie es ist |
 
 ---
 
@@ -117,8 +135,8 @@ K4s Editor-Urteil (`BotAccountEditorEntry.Of`, `IBotAccountEditorCheck.cs:50-65`
 
 ### 1.1 Drin
 
-- Backend, migrationsfrei: drei neue Felder und ein Parameter an `GET …/wishes/bot`, ein Körper und ein neuer Fehlercode an
-  `activate`, eine neue Route zum Zurückziehen.
+- Backend, migrationsfrei: drei neue Felder und ein Parameter an `GET …/wishes/bot`, eine neue, geschützte Aktivierungsroute mit
+  neuem Fehlercode, eine neue Route zum Zurückziehen. Die K4-Routen bleiben unverändert.
 - Abschnitt „Bot-Modus“ im Abschnitt „Wünsche“ des Settings-Tabs: Zustand, Einstieg, Abschalten, Anfrage zurückziehen.
 - Aktivierungsdialog: drei Aussagen, Checkbox, Token-Schritt, Editor-Mutation im Browser, `activate`, Beobachten.
 - Browser-Dienst für die Editor-Mutation und das Editor-Lesen, als Teilnehmer des `SevenTvRunArbiter`.
@@ -162,28 +180,36 @@ Bestand (Regel 4): Verträge in `IWishBotService` (Core), Logik in `WishBotServi
   D7), `available` und `listed` bleiben, wie sie sind.
 - Der Kommentar „without any 7TV call“ an `GetChannelAsync` wird auf den Parameter eingeschränkt.
 
-**(b) `POST …/wishes/bot/activate`, Körper und neuer Code (T2)**
+**(b) Neue Route `POST …/wishes/bot/activation` mit erwarteten IDs (T2)**
 
-- Körper `{ expectedBotSevenTvUserId, expectedTwitchChannelId }`, beide Pflicht, beide die Werte aus dem `GET`, das der
-  Dialog beim Vorbereiten gelesen hat. Fehlt eines oder ist der Körper nicht bindbar: 400 `invalid_request_body`.
-  `expectedTwitchChannelId` ist eine Festlegung dieses Plans **[E]** über BE3 hinaus (Sol P1-3 verlangt beide IDs): Die
-  Inhaber-ID des Browsers gehört zu einer Twitch-ID, nicht zu einem Namen, und ein Name kann nach Umbenennen und Neueintritt
-  auf eine andere Zeile zeigen. Der Aktivierungsfilter bindet bisher nur Filter und Handler aneinander, nicht Browser und
-  Handler.
-- Reihenfolge im Dienst, alles hinter dem Kanal-Lock: Bindung des Filters (Bestand) → `expectedTwitchChannelId` ≠ Twitch-ID
-  der gesperrten Zeile → 404 `channel_not_found` (kein neuer Code, derselbe Ausgang wie die Bindung des Filters) → Konto nicht
-  verfügbar → 409 `wish_bot_unavailable` (Bestand) → `expectedBotSevenTvUserId` ≠ aktuelle Bot-ID → **409
-  `wish_bot_account_changed`** (neu), nichts geschrieben, kein Ereignis, kein Anstoß → Modus aktiv → 409
-  `wish_bot_already_active` (Bestand) → weiter wie bisher.
+Die geschützte Aktivierung bekommt eine **eigene Route** (Revision 2, R2-P1b). `POST …/wishes/bot/activate` aus K4 bleibt
+unverändert (ohne Körper, 202 `{ activationPending: true }`): Ein Rollback-Image kennt die neue Route nicht und antwortet
+einem K5-Tab darauf mit 404 statt mit einem ungeprüften 202 (2.12).
+
+- Filterfolge wie `activate`: Gruppe (Name, Verwalter) → `WishBotActivationAuthorizationFilter` → `Bookkeeping`. Der Filter
+  wird wiederverwendet, nicht kopiert; die neue Zeile bekommt ihren Fall in `Api.Tests` (Regel 11).
+- Körper `{ expectedBotSevenTvUserId, expectedTwitchChannelId }`, beide Pflicht. Fehlt eines oder ist der Körper nicht
+  bindbar: 400 `invalid_request_body`. `expectedTwitchChannelId` ist eine Festlegung dieses Plans **[E]** über BE3 hinaus
+  (Sol P1-3 verlangt beide IDs): Die Inhaber-ID des Browsers gehört zu einer Twitch-ID, nicht zu einem Namen, und ein Name
+  kann nach Umbenennen und Neueintritt auf eine andere Zeile zeigen.
+- Der Dienst bekommt dafür eine zweite Methode, die die Prüfungen vor den gemeinsamen Kern von `ActivateAsync` setzt; der
+  Kern wird geteilt, nicht kopiert, und `ActivateAsync` selbst verhält sich wie bisher (K4-Tests unverändert grün).
+- Reihenfolge, alles hinter dem Kanal-Lock: Bindung des Filters (Bestand) → `expectedTwitchChannelId` ≠ Twitch-ID der
+  gesperrten Zeile → 404 `channel_not_found` (kein neuer Code) → Konto nicht verfügbar → 409 `wish_bot_unavailable` →
+  `expectedBotSevenTvUserId` ≠ aktuelle Bot-ID → **409 `wish_bot_account_changed`** (neu), nichts geschrieben, kein Ereignis,
+  kein Anstoß → Modus aktiv → 409 `wish_bot_already_active` → weiter wie der Kern.
 - Die Abweichung steht bewusst **vor** „schon aktiv“: Eine Antwort, die der Dialog als Erfolg lesen könnte, gibt es nie für
   ein anderes Konto als das eingeladene.
-- Die 202-Antwort trägt zusätzlich `activationRequestedAtUtc` der Anfrage, die jetzt liegt (neu angelegt oder
-  wiederverwendet), im Format der Datenbank **[E]**. Der Browser beobachtet genau diese Anfrage (2.5) und zieht genau diese
-  zurück (c).
+- Antwort 202 `{ activationPending: true, activationRequestedAtUtc }`: der Stempel der Anfrage, die jetzt liegt (neu
+  angelegt oder wiederverwendet), in derselben Serialisierung wie im DTO. Der Browser beobachtet genau diese Anfrage (2.5)
+  und zieht genau diese zurück (c). Der Worker kopiert den Stempel bei der Bestätigung nach `activatedAtUtc`
+  (`WishBotPass.Invitations.cs:356`); daran erkennt der Browser, **welche** Anfrage bestätigt wurde.
 - Neuer Code nach Regel 7: `ApiErrorCodes.WishBotAccountChanged`, `web/src/app/core/i18n/api-error.ts`, `errors.api.*` in
   beiden Locales, alles in T2. Neuer `WishOutcome`-Wert und Zeile in `WishEndpoints.MapResult`.
 - Das Token des Verwalters gehört nicht in diesen Vertrag; `WishBotRoutesTokenBoundaryTests` wird um die neuen Felder und die
-  neue Route erweitert.
+  beiden neuen Routen erweitert.
+- Die ungeschützte K4-Route bleibt im neuen Image erreichbar. Das Frontend ruft sie nie; `docs/Operations.md` nennt für
+  einen Aufruf von Hand ab jetzt die neue Route. Ob die alte nach dem Rollback-Fenster entfällt, ist Betreiberfrage N5.
 
 **(c) Zurückziehen: eigene Route `DELETE …/wishes/bot/request?requestedAtUtc=<Stempel>` (T2)**
 
@@ -191,14 +217,17 @@ Eigene Route statt Parameter an `DELETE …/wishes/bot` **[E]**: Ein Parameter a
 vergessenen oder verlorenen Parameter stillschweigend ein Abschalten samt Ende jedes Bot-Eigentums. Mit eigener Route kann
 ein Zurückziehen nie abschalten, was immer der Client sendet.
 
-- Filter: wie `DELETE …/wishes/bot` (`WishSettingsAuthorizationFilter`, `Bookkeeping`). Im manuellen Modus besteht D7 jeder
-  Verwalter, also darf jeder Verwalter eine offene Anfrage zurückziehen (wie heute, K4-Test
+- Filter (Revision 2, R2-P2b): **nur die Gruppe** (Name, `ChannelManagementAuthorizationFilter`) und `Bookkeeping`, **kein**
+  `WishSettingsAuthorizationFilter`. Der Settings-Filter liest die gespeicherte Aktivierung und antwortete einem Mod nach
+  der Bestätigung 403, bevor der Dienst den Konflikt melden kann. Er bleibt an `DELETE …/wishes/bot`.
+- Warum das niemandem mehr erlaubt als heute: Die Route fasst eine Zeile mit `BotModeEnabled = true` nie an (erste Prüfung
+  unter dem Lock, auch im Rückfall, der dieselbe gespeicherte Aktivierung hat). Ein normaler Mod kann über sie also keinen
+  aktiven Modus beenden, wem auch immer er gehört. Eine offene Anfrage darf heute schon jeder Verwalter zurückziehen (K4-Test
   `Deactivate_APendingRequest_IsCancelledByAModerator_PendingOnly`).
 - `requestedAtUtc` ist die Zeichenkette aus dem DTO, unverändert durchgereicht (Postgres hält Mikrosekunden, ein `Date`
   nicht; Muster `deleteWish`, K7a W6). Fehlt sie oder ist sie kein Zeitstempel: 400 `invalid_request_body`.
-- Hinter dem Kanal-Lock, in dieser Reihenfolge: Modus aktiv → **409 `wish_bot_already_active`**, nichts geschrieben; D7 an
-  der frisch gelesenen Zeile (403 `wish_settings_restricted`, kann im manuellen Modus nicht eintreten, bleibt als Rückhalt);
-  keine Anfrage → 204 ohne Audit und ohne Ereignis; Anfrage mit anderem Stempel → 409 `wish_state_conflict` (jemand hat neu
+- Hinter dem Kanal-Lock, in dieser Reihenfolge: `BotModeEnabled` → **409 `wish_bot_already_active`**, nichts geschrieben
+  (unabhängig vom effektiven Modus und vom Aufrufer); keine Anfrage → 204 ohne Audit und ohne Ereignis; Anfrage mit anderem Stempel → 409 `wish_state_conflict` (jemand hat neu
   angefragt, die zieht dieser Klick nicht zurück); sonst genau das, was der Zweig „nur Anfrage“ von `DeactivateAsync` heute
   tut (Anfrage leeren; bei offenem Annahmeversuch bleiben Versuch, Bindung und Wiederholungsstempel, `activationError =
   invitation_accept_unresolved`; Audit `wish.botDeactivate` mit `pendingOnly`; ein `wish.changed`), 204.
@@ -217,9 +246,14 @@ ein Zurückziehen nie abschalten, was immer der Client sendet.
   `WishAddService`): verkleidetes 429, echtes 429, Pausen-Countdown, Token-Löschen bei 401/403 und „abgelehnt“ gegen
   „Antwort verloren“ sind dort gebaut und getestet. Die Set-ID des Starts ist hier ein Platzhalter, `buildRequest` liest sie
   nicht. `transportLossIsUnknown = true`.
-- **Vor jedem Senden** (Hook `beforeStep`, also auch vor jeder Wiederholung nach 429): das Token ist noch das der
-  Bestätigung, und ein frisches `GET …/wishes/bot` zeigt noch dieselbe Bot-ID und dieselbe Twitch-ID wie beim Vorbereiten.
-  Abweichung, fehlgeschlagener Read → die Zeile wird übersprungen, nichts (mehr) geht an 7TV (P1-3).
+- **Vor jedem Senden** (Hook `beforeStep`: vor dem ersten Versuch und vor jeder Wiederholung nach 429; Revision 2, R2-P2c),
+  in dieser Reihenfolge, jede Stufe mit Timeout 8 s:
+  1. Das Token ist noch das, mit dem der Versuch begann.
+  2. Ein frisches `GET …/wishes/bot` zeigt `available = true` und dieselbe Bot-ID und Twitch-ID wie das gepinnte Ziel (2.5).
+  3. Ein frisches Editor-Lesen (2.3) für genau das gepinnte Paar zeigt `absent`.
+  Nur wenn alle drei gelten, geht die Mutation hinaus. Sonst wird die Zeile übersprungen und nichts (mehr) geht an 7TV. Eine
+  automatische Wiederholung nach 429 gibt es damit nur, solange der Bot verfügbar und nachweislich nicht eingetragen ist:
+  ein Notaus oder eine fremde Einladung während der Pause beenden den Versuch.
 - **Ergebnis (geschlossene Vereinigung):**
 
   | Ergebnis | Woran erkannt | Bedeutung |
@@ -229,7 +263,7 @@ ein Zurückziehen nie abschalten, was immer der Client sendet.
   | `tokenInvalid` | `httpStatus` 401 oder 403 | 7TV nimmt das Token nicht; die Engine hat es gelöscht |
   | `rejected` mit Text | jede andere GraphQL-Ablehnung, auch das aufgegebene Rate-Limit | Grund unbekannt, 7TVs Text wird gezeigt |
   | `unknown` | Zeile `unknown` (Antwort verloren, Abbruch durch die Frist) | ob der Eintrag entstand, ist offen |
-  | `skipped` mit Grund | `beforeStep` hat übersprungen (`botChanged`, `tokenChanged`, `stateUnreadable`) | nichts gesendet |
+  | `skipped` mit Grund | `beforeStep` hat übersprungen: `tokenChanged`, `targetChanged`, `botUnavailable`, `editorPresent` (mit dem gelesenen Zustand), `stateUnreadable` | dieser Versuch hat nichts (mehr) gesendet; ob davor schon ein Versuch hinausging, hält der Dienst als `sentBefore` fest |
   | `notStarted` | Engine startete nicht | nichts gesendet |
 
   Die Fehlerform für „Bot ist schon Editor oder schon eingeladen“ ist ungemessen. Sie fällt in `rejected`; kein Weg hängt an
@@ -255,7 +289,8 @@ Abgleich der Tabelle mit `BotAccountEditorEntry.Of` ist ein eigener Testfall mit
 
 ### 2.4 Wege durch den Dialog und der AK99-Nachtrag [B]
 
-**AK99 (Nachtrag 2026-11-29, ersetzt den Wortlaut):** `activate` wird nur gesendet,
+**AK99 (Nachtrag 2026-11-29, ersetzt den Wortlaut):** Die Aktivierungsanfrage (seit Revision 2
+`POST …/wishes/bot/activation`; im Folgenden kurz `activate`) wird nur gesendet,
 
 1. nach einer Editor-Mutation, deren Erfolg 7TV in der Antwort bestätigt hat (Ergebnis `created`), **oder**
 2. ohne Mutation, wenn ein Editor-Lesen, das in diesem Dialogdurchgang nach dem Bestätigen der Zustimmung begonnen hat, für
@@ -264,7 +299,8 @@ Abgleich der Tabelle mit `BotAccountEditorEntry.Of` ist ein eigener Testfall mit
 Fall 2 läuft automatisch nur, solange in diesem Durchgang keine Mutation gescheitert oder ungeklärt geblieben ist. Danach
 geht nichts mehr von selbst an die Api: Der Dialog liest neu, und nur wenn dieses Lesen einen der beiden nutzbaren Zustände
 zeigt, bietet er „Jetzt prüfen“ an; erst dieser Klick sendet `activate`. Ohne gesetzten Haken löst weder ein Klick noch eine
-Taste eine Anfrage aus. Das Tor ist E24 auf dem Server; die Reihenfolge im Browser war nie eines.
+Taste eine Anfrage aus. Je Zustimmung geht höchstens eine Aktivierungsanfrage hinaus; nach einer Antwort, die offen lässt,
+ob sie ankam, liest der Dialog nur noch (2.5). Das Tor ist E24 auf dem Server; die Reihenfolge im Browser war nie eines.
 
 | Lesen nach dem Bestätigen | Weg |
 |---|---|
@@ -282,7 +318,11 @@ Nach einem Schreiben:
 | `lackingPrivileges` | Grund nennen, neu lesen. Zeigt das Lesen einen nutzbaren Zustand: „Jetzt prüfen“ (ein Mod mit Editor-Grant darf nach E24 aktivieren, wenn der Bot schon Editor ist). Sonst: Hinweis, dass der Inhaber oder ein Editor mit „Editoren verwalten“ eintragen muss |
 | `tokenInvalid` | zurück zum Token-Schritt, Zustimmung bleibt |
 | `rejected`, `unknown` | neu lesen (P2-6): nutzbar → „Jetzt prüfen“; `absent` → „Erneut versuchen“; `needsRepair` → Anleitung; `unreadable` → „Erneut lesen“. Bei `rejected` steht 7TVs Text dabei |
-| `skipped (botChanged)` | Hinweis „das Bot-Konto hat gewechselt“, Neustart des Durchgangs mit frischen IDs |
+| `skipped (targetChanged)` | zurück zur Zustimmung mit dem Hinweis, dass sich das Ziel geändert hat (2.5) |
+| `skipped (botUnavailable)` | Hinweis „der Bot ist gerade nicht verfügbar“, kein `activate` |
+| `skipped (editorPresent)`, nutzbarer Zustand | ging in diesem Durchgang noch nichts an 7TV: Prüfweg wie beim Lesen nach dem Bestätigen. Ging schon ein Versuch hinaus (429): „Jetzt prüfen“ als eigener Klick |
+| `skipped (editorPresent)`, `needsRepair` | Anleitung |
+| `skipped (stateUnreadable)`, `skipped (tokenChanged)` | „Erneut lesen“ bzw. Token-Schritt |
 
 Warum Zustand statt Fehlercode: Nach dem Abschalten bleibt der Bot in 7TV Editor, erneutes Aktivieren ist also der
 Normalfall für „schon eingetragen“. Der Dialog sieht deshalb vorher nach und schreibt dort gar nicht. Der Read kann einer
@@ -294,67 +334,94 @@ wird. `GET …/wishes/bot` taugt nicht zum Nachsehen: Die Api kennt den Editor-S
 Träger: `WishBotActivationFlow` (core/wishes), eine Instanz je Dialog, alle Zustände als Signale (Regel 14).
 
 ```
-consent ─► token ─► preparing ─► writing ─► requesting ─► observing ─► confirmed
-   ▲          │         │           │           │             ├─► activationFailed(reason)
-   └──────────┘         │           │           │             ├─► withdrawn
- (Token fehlt nur       │           │           │             └─► unconfirmed ─erneut prüfen─► observing | Endzustand
-  im Schreibweg)        │           │           ├─► reconciling ─► observing | confirmed | apiUnknown
-                        │           │           └─► apiRejected(code) | botChanged
-                        │           └─► writeFailed(…) ─► (neu lesen) ─► Angebote nach 2.4
-                        ├─► requesting                         (Prüfweg)
-                        ├─► guidance(absentCoarse | needsRepair | unreadable)
-                        └─► notStarted(busy | botUnavailable | forbidden | ownerUnknown | timeout)
+consent ─► targeting ─► token ─► preparing ─► writing ─► requesting ─► observing ─► confirmed | confirmedFallback
+   ▲           │          │          │           │           │             ├─► activationFailed(reason)
+   │           │          │          │           │           │             ├─► withdrawn | replaced | supersededActive
+   │           │          │          │           │           │             └─► unconfirmed ─erneut prüfen─► observing | Endzustand
+   │           │          │          │           │           ├─► reconciling ─► unresolved(gelesener Stand)
+   │           │          │          │           │           └─► apiRejected(code) | targetChanged | alreadyActive | versionMismatch
+   │           │          │          │           └─► writeFailed(…) / skipped(…) ─► Angebote nach 2.4
+   │           │          │          ├─► requesting                       (Prüfweg)
+   │           │          │          └─► guidance(absentCoarse | needsRepair | unreadable)
+   │           │          └─ Abbrechen ─► consent
+   │           └─► notStarted(botUnavailable | forbidden | ownerUnknown) | alreadyActive | versionMismatch
+   └── targetChanged (Haken gelöscht, Hinweis) ◄── jede spätere Abweichung vom Ziel
 ```
 
 - **Durchgang:** Jeder Start aus `consent` zählt eine Durchgangsnummer hoch. Jede Antwort (Api, 7TV, Timer) trägt die Nummer,
   unter der sie angefragt wurde; eine Antwort mit älterer Nummer oder nach einem Endzustand wird verworfen.
-- **token:** nur im Schreibweg und nur ohne Token in der Sitzung, als Schritt im selben Dialog (2.9). Der Schritt liegt
-  **vor** jedem Anspruch am Arbiter, weil er beliebig lange dauern darf. Abbrechen führt zurück zu `consent`.
-  Reihenfolge deshalb: `consent` → (erstes, leichtes Vorbereiten ohne Anspruch: `GET` mit `includeOwner=true` und
-  Editor-Lesen, um den Weg zu kennen) → `token`, falls Schreibweg → `preparing`.
+- **Ziel (Revision 2, R2-P2d):** `targeting` ist das erste Lesen nach dem Bestätigen, ohne Anspruch am Arbiter:
+  `GET …/wishes/bot?includeOwner=true` (Timeout 8 s) und danach das Editor-Lesen. Die drei IDs **dieser** Antwort
+  (`twitchChannelId`, `ownerSevenTvUserId`, `botSevenTvUserId`) sind das Ziel des zugestimmten Versuchs und bleiben bis zu
+  seinem Ende fest. Jede spätere Antwort, die eine der drei anders zeigt (das Lesen nach dem Token-Schritt, die Prüfung vor
+  dem Senden, 409 `wish_bot_account_changed`), beendet den Versuch **ohne Schreiben** und führt zurück zu `consent`: Haken
+  gelöscht, Hinweis „das Ziel hat sich geändert“. Erst eine neue Zustimmung pinnt ein neues Ziel.
+  In `targeting` entscheidet sich auch: `mode` fehlt in der Antwort → `versionMismatch` (2.12); `enabled` → `alreadyActive`;
+  `available = false` oder `botSevenTvUserId = null` → `notStarted(botUnavailable)`; `canActivate = false` →
+  `notStarted(forbidden)`; `ownerLookup` ≠ `ok` → `notStarted(ownerUnknown)` mit dem Grund; sonst die Wegwahl nach 2.4.
+- **token:** nur im Schreibweg und nur ohne Token in der Sitzung, als Schritt im selben Dialog (2.9), vor jedem Anspruch am
+  Arbiter, weil er beliebig lange dauern darf. Abbrechen führt zurück zu `consent`.
 - **preparing**, mit Anspruch am Arbiter (`startCheckPending` des Editor-Dienstes), Höchstdauer 30 s, danach
   `notStarted(timeout)`:
   1. Arbiter belegt (`activeRun() !== null` oder `foreignStartPending('editor')`) → `notStarted(busy)`,
      `noteRefusedStart('editor')`.
-  2. `GET …/wishes/bot?includeOwner=true`, Timeout 8 s. `mode = bot` → `confirmed` (jemand war schneller).
-     `available = false` oder `botSevenTvUserId = null` → `notStarted(botUnavailable)`. `canActivate = false` →
-     `notStarted(forbidden)`. `ownerLookup` ≠ `ok` → `notStarted(ownerUnknown)` mit dem Grund (`none`: der Kanal hat kein
-     7TV-Konto; `unavailable`: 7TV gerade nicht lesbar, „Erneut versuchen“). Die erwarteten IDs des Durchgangs sind
-     `botSevenTvUserId`, `twitchChannelId` und `ownerSevenTvUserId` **dieser** Antwort.
-  3. Editor-Lesen (2.3) mit diesen IDs; Wegwahl nach 2.4. Hat das leichte Vorbereiten den Schreibweg gewählt und zeigt dieses
-     Lesen jetzt einen nutzbaren Zustand, gilt das neue Lesen.
-  4. Schreibweg: Engine starten. Der Anspruch geht ohne Lücke von `startCheckPending` auf `isRunning` über.
+  2. Dasselbe Paar aus `GET` und Editor-Lesen wie in `targeting`, frisch. Weicht eine der drei IDs vom Ziel ab →
+     `targetChanged`. Sonst gelten die Entscheidungen aus `targeting` erneut, mit dem frischen Stand; zeigt das Lesen jetzt
+     einen nutzbaren Zustand, gilt der Prüfweg.
+  3. Schreibweg: Engine starten. Der Anspruch geht ohne Lücke von `startCheckPending` auf `isRunning` über. Die Prüfung vor
+     dem Senden (2.2) läuft auch vor dem ersten Versuch.
 - **writing:** Höchstdauer 90 s einschließlich der Rate-Limit-Pausen; danach bricht der Ablauf die Engine ab (`cancel()`),
   das Ergebnis ist `unknown`. Ergebnis nach 2.2, Folge nach 2.4.
-- **requesting:** `POST activate` mit den erwarteten IDs, Timeout 15 s, Anspruch am Arbiter als `isSettling`.
-  - 202 → `observing` mit `activationRequestedAtUtc` der Antwort als beobachtete Anfrage.
-  - 409 `wish_bot_account_changed` → `botChanged`: Der Dialog sagt, dass die Einladung einem anderen Bot-Konto galt, und
-    nennt den Schritt „in 7TV austragen, falls nicht gewollt“. Neustart mit frischen IDs möglich.
-  - 409 `wish_bot_already_active` → ein `GET`; `mode = bot` oder `enabled` mit derselben Bot-ID → `confirmed`.
-  - jeder andere Fehler **mit** Fehlercode → `apiRejected` mit dem Schlüssel aus `apiErrorTranslationKey` (deckt 403
-    `wish_bot_activation_forbidden`, AK105, 403 `wish_bot_channel_not_listed`, 409 `wish_bot_unavailable`, 503).
-  - kein Fehlercode (Status 0, Timeout, 5xx, Proxy-Seite) → `reconciling`: ein `GET`, Timeout 8 s. `activationPending` →
-    `observing` mit dem gelesenen Stempel; `enabled` → `confirmed`; sonst oder Read gescheitert → `apiUnknown` mit „Erneut
-    versuchen“ (wiederholt nur `requesting`; dieselben erwarteten IDs, also vom Server geprüft).
+- **requesting:** `POST …/wishes/bot/activation` mit den IDs des Ziels, Timeout 15 s, Anspruch am Arbiter als `isSettling`.
+  Es gibt je Durchgang **höchstens einen** solchen POST.
+  - 202 → `observing`; der Stempel `S` der Antwort ist die beobachtete Anfrage und bleibt fest.
+  - 409 `wish_bot_account_changed` → `targetChanged` mit dem Zusatz, dass eine Einladung an das frühere Bot-Konto bestehen
+    kann („in 7TV austragen, falls nicht gewollt“).
+  - 409 `wish_bot_already_active` → ein `GET` → `alreadyActive` mit dem gelesenen Modus. Kein „von dir aktiviert“: Ohne
+    Stempel lässt sich nicht sagen, wessen Anfrage das war.
+  - **Eindeutige Ablehnung** = Status 4xx **mit** einem bekannten `errorCode` → `apiRejected` mit dem Schlüssel aus
+    `apiErrorTranslationKey` (403 `wish_bot_activation_forbidden`, AK105; 403 `wish_bot_channel_not_listed`; 409
+    `wish_bot_unavailable`; 400).
+  - **Route unbekannt** = 404 oder 405 ohne bekannten `errorCode`, oder eine 2xx-Antwort ohne die erwartete Form →
+    `versionMismatch` (2.12).
+  - **Alles andere ist mehrdeutig** (Revision 2, R2-P1a): Status 0, Timeout, **jedes** 5xx, auch mit `errorCode`
+    (`unexpected_error`, 503) → `reconciling`.
+- **reconciling** liest genau einmal (`GET`, Timeout 8 s) und endet immer in **`unresolved`**. Der Dialog zeigt den
+  gelesenen Stand als Stand des Kanals, nicht als Ergebnis dieses Versuchs: „eine Anfrage ist offen“ (der Abschnitt
+  beobachtet sie weiter und bietet das Zurückziehen an), „der Bot-Modus ist aktiv“, „es liegt keine Anfrage“, oder „der Stand
+  ließ sich nicht lesen“. **Es gibt kein „Erneut versuchen“.** Der einzige Weg zu einem weiteren POST ist „Neu beginnen“:
+  zurück zu `consent` mit gelöschtem Haken, also neue Zustimmung, neues Ziel, frisches Editor-Lesen, neuer Anspruch am
+  Arbiter. Zieht ein anderer Verwalter die Anfrage inzwischen zurück, kann ein Klick im alten Dialog sie so nicht
+  wiederherstellen.
   - Der Anspruch `isSettling` endet mit dem Verlassen von `requesting` bzw. `reconciling`, spätestens nach 25 s.
 - **observing** (liest nur, kein Anspruch am Arbiter): ein Fenster von 60 s. Gelesen wird über den sequenzierten Leser
-  (2.7) bei jedem `wish.changed` des Kanals, alle 10 s und einmal bei Fristende. Entscheidung je angewandter Antwort:
-  `enabled` → `confirmed`; `activationPending` → weiter (wechselt der Stempel, wird der neue beobachtet); sonst
-  `activationError` gesetzt → `activationFailed(reason)`; sonst → `withdrawn`. Die 60 s sind ein eigener Timer: Bei Ablauf
-  wird `unconfirmed` gesetzt, auch wenn ein Read noch unterwegs ist; dessen Antwort gehört dann zu einem beendeten Fenster
-  und wird verworfen. Ein gescheiterter Read entscheidet nichts.
+  (2.7) bei jedem `wish.changed` des Kanals, alle 10 s und einmal bei Fristende. Entscheidung je angewandter Antwort
+  (Revision 2, R2-P2a), in dieser Reihenfolge:
+  1. `activationPending` mit `activationRequestedAtUtc` = `S` → weiter beobachten.
+  2. `activationPending` mit einem anderen Stempel → **`replaced`**: „die Anfrage wurde durch eine neuere ersetzt“. Die neue
+     wird nicht übernommen; der Abschnitt zeigt sie.
+  3. `enabled`, `activatedAtUtc` = `S`, Bot-ID und Twitch-ID = Ziel: `mode = bot` → **`confirmed`**; `mode = fallback` →
+     **`confirmedFallback`** (die Aktivierung ist gespeichert, der Bot schreibt gerade nicht; mit Grund).
+  4. `enabled` in jedem anderen Fall (anderer Stempel, andere ID) → **`supersededActive`**: „der Bot-Modus ist aktiv, aber
+     nicht durch diese Anfrage“.
+  5. weder offen noch aktiv, `activationError` gesetzt → `activationFailed(reason)`. Der Grund trägt keinen Stempel; der Text
+     nennt ihn als Stand des Kanals.
+  6. sonst → `withdrawn`.
+  Stempel werden als Zeichenketten verglichen, nie über `Date`. Die 60 s sind ein eigener Timer: Bei Ablauf wird
+  `unconfirmed` gesetzt, auch wenn ein Read noch unterwegs ist; dessen Antwort gehört zu einem beendeten Fenster und wird
+  verworfen. Ein gescheiterter Read entscheidet nichts.
 - **unconfirmed** (AK101): Der Modus gilt nicht als aktiv. **„Erneut prüfen“ sendet genau ein `GET` und öffnet ein neues
-  60-s-Fenster; es ruft nie `activate`** (P1-1). Der Text sagt, dass die Bestätigung bei einer frischen Einladung einige
-  Minuten dauern kann, bei unlesbarem 7TV länger, und im Hintergrund weiterläuft.
-- **Schließen:** in `preparing`, `writing`, `requesting`, `reconciling` gesperrt (alle vier haben eine Frist, die Sperre
-  endet also immer). In `consent`, `token`, `observing` und allen Endzuständen frei; der Abschnitt zeigt eine offene Anfrage
-  selbst.
-- **Arbiter (AK106):** ein durchgehender Anspruch von `preparing` bis zum Ende von `requesting`/`reconciling`. Das
-  Beobachten des Workers liegt **bewusst außerhalb**: Es schreibt weder nach 7TV noch an die Api, und es kann Minuten dauern;
-  ein Anspruch dort würde jeden Löschlauf sperren, solange 7TV einen Read nicht liefert.
-- **Abbau:** Wird der Ablauf zerstört (Navigation, Fehler), bricht er die Engine ab und gibt den Anspruch zurück. Als
-  Rückhalt nimmt der Editor-Dienst seine Anspruchssignale nach ihrer Höchstdauer selbst zurück (der Dienst ist Root und
-  überlebt den Ablauf).
+  60-s-Fenster für denselben Stempel `S`; es ruft nie eine Aktivierungsroute** (P1-1). Der Text sagt, dass die Bestätigung
+  bei einer frischen Einladung einige Minuten dauern kann, bei unlesbarem 7TV länger, und im Hintergrund weiterläuft.
+- **Schließen:** in `preparing`, `writing`, `requesting`, `reconciling` gesperrt (alle vier haben eine Frist). Sonst frei;
+  der Abschnitt zeigt eine offene Anfrage selbst.
+- **Arbiter (AK106):** ein durchgehender Anspruch von `preparing` bis zum Ende von `requesting`/`reconciling`. `targeting`
+  und das Beobachten des Workers liegen **bewusst außerhalb**: Beide schreiben nichts, und das Beobachten kann Minuten
+  dauern; ein Anspruch dort würde jeden Löschlauf sperren, solange 7TV einen Read nicht liefert.
+- **Abbau:** Wird der Ablauf zerstört, bricht er die Engine ab und gibt den Anspruch zurück. Als Rückhalt nimmt der
+  Editor-Dienst seine Anspruchssignale nach ihrer Höchstdauer selbst zurück.
+- **Rückgabe des Dialogs:** `true` nur bei `confirmed`. Der Abschnitt liest nach jedem Schließen neu, was immer der Dialog
+  meldet.
 
 ### 2.6 Abschnitt „Bot-Modus“ im Settings-Tab (T7)
 
@@ -369,6 +436,7 @@ aus dem sequenzierten Leser (2.7).
 | aus, aktivierbar | `mode = manual`, keine Anfrage, `botModeAvailable`, `canActivate !== false` | Kurztext, Knopf „Bot-Modus aktivieren“; ein gespeicherter `activationError` steht als Grund darüber |
 | aus, nicht berechtigt | wie oben, `canActivate = false` | Satz, wer aktivieren darf; kein Knopf |
 | Anfrage offen | `activationPending` | „Bestätigung steht aus“, seit wann; „Erneut prüfen“ (liest); „Anfrage zurückziehen“ für jeden, der den Block sieht |
+| Seite veraltet | die Antwort trägt kein `mode` | Hinweis „Seite neu laden“, keine Knöpfe (2.12) |
 | aktiv | `mode = bot` | „aktiv seit“, „aktiviert von“; „Abschalten“ nur bei `canDeactivate` |
 | Rückfall | `mode = fallback` | Grund (`suspendedReason`; ohne Grund: Bot nicht verfügbar bzw. Editor-Status wird geprüft), Satz „bis dahin von Hand“; „Abschalten“ wie oben |
 
@@ -377,7 +445,8 @@ aus dem sequenzierten Leser (2.7).
   Meldung „zurückgezogen“. **409 `wish_bot_already_active` → neu lesen, Meldung „der Bot-Modus wurde inzwischen bestätigt“;
   kein Abschalten.** Der Block zeigt danach „aktiv“, und „Abschalten“ steht dort nur, wenn die neu gelesene Antwort
   `canDeactivate` trägt, mit der vollen Bestätigung. 409 `wish_state_conflict` → neu lesen, Meldung „die Anfrage wurde
-  inzwischen erneuert“. 403 → neu lesen, Erklärsatz.
+  inzwischen erneuert“. Ein 403 `wish_settings_restricted` kann diese Route nicht mehr geben (2.1 (c)); 404 oder 405 ohne
+  bekannten `errorCode` → Hinweis „Seite neu laden“ (2.12).
 - **Abschalten (AK102):** Bestätigungsdialog (`openConfirmDialog`) mit „laufende Wünsche werden zu Erinnerungen, der Bot
   entfernt nichts mehr“ und „der Bot bleibt in 7TV Editor, bis du ihn dort austrägst“. Danach `DELETE …/wishes/bot`. 204 →
   neu lesen. 403 `wish_settings_restricted` → neu lesen, Knopf weg, Erklärsatz. Ohne `canDeactivate` gibt es den Knopf
@@ -402,6 +471,11 @@ aus dem sequenzierten Leser (2.7).
 - **Auffrischen ohne Ereignis [E]:** alle 60 s, solange das Dokument sichtbar ist, und einmal beim Zurückkehren in den Tab.
   Grund: Ein Notaus oder ein Token-Wechsel stößt den Worker an, erzeugt in einem ruhigen Kanal aber kein `wish.changed`
   (Sol P2-8). Im Beobachtungsfenster des Ablaufs sind es 10 s.
+- **Moduswechsel (Revision 2, R2-P2e):** Der Leser meldet, wenn sich `mode` zwischen zwei angewandten Antworten ändert. Die
+  Wünsche-Seite lädt darauf die Listen „Offen“ und „Laufend“ und die Zusammenfassung (Zähler der Kopfzeile) neu, wie nach
+  einem `wish.changed`. Grund: Im Rückfall wandern freigegebene Wünsche serverseitig nach „Offen“ und bekommen erst mit
+  `mode = manual` in ihrer eigenen Zeile die manuellen Aktionen; ohne das Neuladen stünde der Hinweis „von Hand erledigen“
+  minutenlang über Karten ohne Knopf.
 - Kanalwechsel verwirft alles und beginnt neu.
 
 ### 2.8 Karten (T8)
@@ -441,22 +515,23 @@ hält TypeScript ↔ Locales.
 
 **Rückfallhinweis [E]:** ein Hinweis je Seite, nicht je Karte. Die Wünsche-Seite hält einen eigenen Leser (2.7); bei
 `mode = fallback` steht über den Listen ein `NoticeBanner` (`warning`) mit Grund und „bis dahin von Hand erledigen“. Die
-Karten zeigen im Rückfall ohnehin die manuellen Aktionen (ihr `mode` ist dann `manual`). Ein gescheiterter Read zeigt weder
-Hinweis noch Fehler.
+Karten zeigen im Rückfall die manuellen Aktionen, sobald ihre Zeile `mode = manual` trägt; dafür sorgt das Neuladen der
+Listen beim Moduswechsel (2.7). Ein gescheiterter Read zeigt weder Hinweis noch Fehler.
 
 ### 2.9 Dialog (T6)
 
 `WishBotActivateDialog` über `DialogShell`, geöffnet über `openAppDialog`. **Genau ein Dialog ist montiert**: Die
 Token-Eingabe ist ein Schritt darin (`SevenTvTokenInput` aus `shared/seven-tv`), kein zweiter Dialog. Damit bleibt die feste
-Titel-ID `app-dialog-title` eindeutig und der zugängliche Name stimmt in jedem Schritt. Rückgabe: `true`, wenn der Modus
-bestätigt wurde, sonst `false`.
+Titel-ID `app-dialog-title` eindeutig und der zugängliche Name stimmt in jedem Schritt. Rückgabe: `true` nur beim Endzustand
+`confirmed`, sonst `false`.
 
 - **Zustimmung (AK98):** drei Aussagen als Liste mit den Schlüsseln `wishes.bot.dialog.statement.removes`,
   `.statement.mods`, `.statement.off` (Inhalt wörtlich nach Spec). Darunter eine Checkbox mit sichtbarem Label. Der
   Bestätigen-Knopf ist bis zum Haken `aria-disabled`, verweist per `aria-describedby` auf den Satz, der sagt, was fehlt
   (§4.2), **und sein Handler prüft den Haken selbst**: `aria-disabled` allein hält weder Klick noch Enter oder Leertaste auf.
 - **Token-Schritt:** Überschrift des Dialogs bleibt, der Schritt hat eine eigene Zwischenüberschrift; „Zurück“ führt zur
-  Zustimmung, der Haken bleibt gesetzt. Sobald `tokenService.hasToken()` wahr ist, geht der Ablauf weiter. Der Fokus geht
+  Zustimmung, der Haken bleibt gesetzt (das Ziel ist noch dasselbe). Bei `targetChanged` und bei „Neu beginnen“ dagegen
+  wird der Haken gelöscht und der Hinweis steht über der Zustimmung. Sobald `tokenService.hasToken()` wahr ist, geht der Ablauf weiter. Der Fokus geht
   beim Schrittwechsel auf die Zwischenüberschrift bzw. das erste Feld des Schritts.
 - **Verlauf:** eine dauerhaft montierte `role="status"`-Zeile spricht den Zustand samt Pausen-Countdown; der sichtbare
   Zwilling ist `aria-hidden` (Muster `wish-row.ts`).
@@ -486,7 +561,24 @@ Wunsch-Dienst), `WishBotRoutesTokenBoundaryTests` (Api), Playwright (Recorder ü
 `.progress.*`, `.result.*`, `.write.*` (Ablehnungsgründe, schon eingetragen, schon eingeladen, Reparatur nötig, unlesbar,
 Bot-Konto gewechselt, Inhaber unbekannt), `.deactivateConfirm.*`, `.row.*`, `.fallback.*`; `wishes.reason.<15>`;
 `wishes.actions.recheck`, `wishes.actions.botRemove`; `wishes.confirm.botRemove`; `sevenTvRun.kind.editor`;
-`errors.api.wish_bot_account_changed`.
+`errors.api.wish_bot_account_changed`; `wishes.bot.reload` (Hinweis „Seite neu laden“).
+
+### 2.12 Versionsversatz zwischen Tab und Api (Revision 2, R2-P1b)
+
+Das Web-Bundle kommt aus dem Api-Image; ein Versatz entsteht nur durch einen Tab, der über einen Image-Wechsel hinweg offen
+bleibt.
+
+| Richtung | Was der Tab sendet | Was die Api antwortet | Verhalten |
+|---|---|---|---|
+| K5-Tab gegen Rollback-Image (K4) | `GET …/wishes/bot?includeOwner=true` | 200 in der K4-Form, ohne `mode`, ohne `ownerLookup` | `versionMismatch` schon in `targeting`: **bevor** irgendetwas an 7TV geht. Abschnitt und Wünsche-Seite zeigen den Hinweis statt Zustand und Knöpfen |
+| | `POST …/wishes/bot/activation` (der Wechsel fiel zwischen Lesen und POST) | 404 oder 405 ohne bekannten `errorCode`, je nach Fallback der Pipeline auch eine HTML-Antwort | `versionMismatch`; der Hinweis sagt zusätzlich, dass eine Einladung an den Bot in 7TV schon bestehen kann. **Kein** Ausweichen auf die K4-Route |
+| | `DELETE …/wishes/bot/request` | 404 oder 405 | Hinweis „Seite neu laden“; kein Ausweichen auf `DELETE …/wishes/bot` |
+| K4-Tab gegen K5-Image | – | – | gegenstandslos: Kein K4-Bundle hat eine Bot-Oberfläche. Ein Aufruf der K4-Route von Hand verhält sich wie bisher |
+| K5-Tab gegen K5-Image nach erneutem Ausrollen | alles | alles | Normalfall |
+
+„Bekannter `errorCode`“ heißt: ein Wert aus `api-error.ts`. Ein 404 **mit** `channel_not_found` oder `wishes_disabled` ist
+eine fachliche Antwort, kein Versatz. Erkennung und Hinweis liegen an einer Stelle (Hilfsfunktion neben `wish-error.ts`),
+die Ablauf, Abschnitt und Seite teilen.
 
 ---
 
@@ -516,29 +608,38 @@ denselben Stand mit `WishDto.mode` überein (`fallback` ↔ `manual`); `ownerLoo
 Kanalzeile ohne Twitch-ID und ein umbenannter Kanal (die Auflösung folgt der ID, nicht dem Namen); ohne Parameter kein Aufruf
 des Listendienstes (Substitut zählt); Wire-Form der Route mit und ohne Parameter.
 
-### T2 (Backend): `activate` mit erwarteten IDs, Zurückziehen, neuer Code
+### T2 (Backend): geschützte Aktivierungsroute, Zurückziehen, neuer Code
 
 Dateien: `IWishBotService.cs`, `IWishService.cs` (`WishOutcome`), `WishBotService.cs`, `WishBotEndpoints.cs`,
 `WishEndpoints.cs` (`MapResult`), `Api/Validation/ApiErrorCodes.cs`, `web/src/app/core/i18n/api-error.ts`, beide Locales,
 `WishBotServiceTests.Channel.cs`, `WishBotEndpointsTests.cs`, `WishBotRoutesTokenBoundaryTests.cs`, `docs/DECISIONS.md`.
 Abhängig von: T1.
 
-- Verträge 2.1 (b) und (c).
-- **DECISIONS im selben Commit (Regel 3):** englischer Eintrag „Wish bot routes: expected identities on activate, a
-  conditional withdrawal, the effective mode on the read (#488)“ mit `**Betrifft:**`-Zeile; Inhalt: was sich am K4-Vertrag
-  ändert, warum (die drei P1 der Planprüfung), dass `DELETE …/wishes/bot` unverändert bleibt, und dass Api und Web gemeinsam
-  ausgeliefert werden.
+- Verträge 2.1 (b) und (c). `POST …/wishes/bot/activate` und `DELETE …/wishes/bot` werden **nicht** angefasst; ihre
+  K4-Tests bleiben unverändert und grün.
+- **DECISIONS im selben Commit (Regel 3):** englischer Eintrag „Wish bot routes: a guarded activation route with expected
+  identities, a pending-only withdrawal, the effective mode on the read (#488)“ mit `**Betrifft:**`-Zeile; Inhalt: die zwei
+  neuen Routen und die neuen Felder, warum eigene Routen statt geänderter (Versionsversatz beim Rollback, kein stilles
+  Abschalten), warum das Zurückziehen ohne Settings-Filter auskommt, dass die K4-Routen unverändert bleiben, und dass Api und
+  Web gemeinsam ausgeliefert werden.
 
-Tests: `activate`: fehlender oder unvollständiger Körper → 400; abweichende Bot-ID → 409, Zeile unverändert, kein Ereignis,
-kein Anstoß, kein Audit; abweichende Twitch-ID → 404; die Abweichung gewinnt gegen „schon aktiv“; Kontowechsel zwischen
-Read und Aufruf (Hand-`PUT` im Test); 202 trägt den Stempel der liegenden Anfrage, auch bei Wiederverwendung. Zurückziehen:
-offene Anfrage mit passendem Stempel → 204, Audit mit `pendingOnly`, ein Ereignis; Modus inzwischen bestätigt → 409, **keine
-Wunsch-Zeile verändert, kein Eigentum beendet**; anderer Stempel → 409, Anfrage bleibt; keine Anfrage → 204 ohne Audit;
-offener Annahmeversuch → Verhalten wie K4; Mod im manuellen Modus darf; beide Reihenfolgen des Wettlaufs mit der Bestätigung
-des Workers (Bestätigung vor dem Lock, Bestätigung nach dem Zurückziehen samt `invitation_accepted_after_abort`). Die
-K4-Fälle zu `DELETE …/wishes/bot` bleiben grün und unverändert. `Api.Tests`: Filterleiter der neuen Route (401, 403 ohne
-Verwalter-Rolle, 404 bei ausgeschaltetem Schalter, 400 für den Namen) und der 400-Vertrag beider Körper. Token-Grenze: Weder
-Anfrage- noch Antwortform der drei Routen hat ein Feld für Token-Material.
+Tests, Dienst: neue Aktivierung: abweichende Bot-ID → `BotAccountChanged`, Zeile unverändert, kein Ereignis, kein Anstoß,
+kein Audit; abweichende Twitch-ID → `ChannelNotFound`; die Abweichung gewinnt gegen „schon aktiv“; Kontowechsel zwischen
+Read und Aufruf (Hand-`PUT` im Test); das Ergebnis trägt den Stempel der liegenden Anfrage, auch bei Wiederverwendung; **nach
+der Bestätigung durch den Runner ist `activatedAtUtc` zeichengleich dieser Stempel** (der Vertrag, auf dem 2.5 beruht).
+Zurückziehen: passender Stempel → Erfolg, Audit mit `pendingOnly`, ein Ereignis; `BotModeEnabled` → `BotAlreadyActive`,
+**keine Wunsch-Zeile verändert, kein Eigentum beendet**, und zwar für Mod, Aktivierenden und Broadcaster gleich, im Modus
+`bot` wie im Rückfall; anderer Stempel → `StateConflict`, Anfrage bleibt; keine Anfrage → Erfolg ohne Audit; offener
+Annahmeversuch → Verhalten wie K4; beide Reihenfolgen des Wettlaufs mit der Bestätigung (Bestätigung vor dem Lock;
+Bestätigung nach dem Zurückziehen samt `invitation_accepted_after_abort`).
+
+Tests, `Api.Tests` (Regel 11, echte Pipeline): Filterleiter beider neuen Routen (400 Name, 401, 403 ohne Verwalter-Rolle,
+404 bei ausgeschaltetem Schalter); neue Aktivierung hinter dem Aktivierungsfilter (403 `wish_bot_activation_forbidden`, 403
+`wish_bot_channel_not_listed`, 503) und mit dem 400-Vertrag des Körpers; **Zurückziehen als normaler Mod nach der
+Bestätigung → 409 `wish_bot_already_active`, nicht 403**, ebenso bei aktiviertem Kanal im Rückfall (der Fall, den der
+Settings-Filter abgefangen hätte); `DELETE …/wishes/bot` antwortet demselben Mod weiter 403; die K4-Route `activate` nimmt
+weiter einen leeren Körper und antwortet 202 in der alten Form. Token-Grenze: Weder Anfrage- noch Antwortform der Routen hat
+ein Feld für Token-Material.
 
 ### T3 (Web): Modell, Routen, sequenzierter Leser
 
@@ -547,15 +648,18 @@ Abhängig von: T1, T2.
 
 - Typ `WishBotChannel` (alle Felder aus 0.1 plus 2.1 (a)); Typen und Listen für `mode`, `ownerLookup`, `suspendedReason`,
   `activationError`, die Grund-Listen aus 2.8 (bekannte Literale plus `string`).
-- `WishService`: `getBot(channel, { includeOwner })`, `activateBot(channel, expected)`, `withdrawBotRequest(channel,
-  requestedAtUtc)` (Stempel unverändert durchgereicht), `deactivateBot`, `requestBotRemoval`. Der Kommentar an `recheck`
-  wird richtiggestellt.
-- `WishBotStateReader` nach 2.7.
+- `WishService`: `getBot(channel, { includeOwner })`, `requestBotActivation(channel, expected)` (neue Route; die K4-Route
+  bekommt **keine** Methode), `withdrawBotRequest(channel, requestedAtUtc)` (Stempel unverändert durchgereicht),
+  `deactivateBot`, `requestBotRemoval`. Der Kommentar an `recheck` wird richtiggestellt.
+- `WishBotStateReader` nach 2.7, mit der Meldung eines Moduswechsels.
+- Erkennung des Versionsversatzes nach 2.12 als reine Funktion neben `wish-error.ts` (+ Spec).
 
 Tests: je Route Methode, Pfad, Körper bzw. Query; der Stempel geht zeichengleich hinaus (Mikrosekunden). Leser: ein Read
 zur Zeit bei drei gleichzeitigen Auslösern; Antworten in vertauschter Reihenfolge; Befehlsgrenze (ein „offen“-Stand, der
 nach dem Abschluss des Zurückziehens eintrifft, wird verworfen); Timeout ändert nichts; Intervall nur bei sichtbarem
-Dokument; Kanalwechsel.
+Dokument; Kanalwechsel; Moduswechsel wird genau einmal je Wechsel gemeldet, nicht beim ersten Stand. Versatz: 404 und
+405 ohne bekannten Code, HTML-Antwort mit 200, DTO ohne `mode` zählen; 404 mit `channel_not_found` oder `wishes_disabled`
+nicht. Kein Aufruf dieser Task trifft `…/wishes/bot/activate`.
 
 ### T4 (Web): Editor-Dienst und Arbiter-Teilnehmer
 
@@ -571,8 +675,10 @@ Locales (`sevenTvRun.kind.editor`). Abhängig von: nichts aus T3.
 
 Tests (`HttpTestingController`, Hilfen aus `seven-tv-mutation.testing.ts`): Erfolg mit `state = PENDING`; gesendete
 Variablen (genau ein `true`, alle Pflichtfelder); `LACKING_PRIVILEGES` als HTTP 200 mit `data: null`; verkleidetes 429 wird
-nach der Pause wiederholt, **und vor der Wiederholung läuft die Prüfung aus `beforeStep`**; die Prüfung überspringt bei
-gewechselter Bot-ID, gewechseltem Token, gescheitertem Read, und dann geht nichts an 7TV; HTTP 401 löscht das Token;
+nach der Pause wiederholt, **und vor dem ersten Senden wie vor der Wiederholung laufen alle drei Stufen der Prüfung**; sie
+überspringt bei gewechseltem Token, gewechselter Bot- oder Twitch-ID, `available = false` (Notaus während der Pause, Bot-ID
+unverändert), einem Editor-Zustand außer `absent` (fremde Einladung während der Pause) und bei jedem gescheiterten Read, und
+dann geht nichts (mehr) an 7TV; `sentBefore` unterscheidet „vor dem ersten Senden“ von „nach einem 429“; HTTP 401 löscht das Token;
 verlorene Antwort und Abbruch ergeben `unknown`; unbekannte Ablehnung ergibt `rejected` mit Text; `Authorization` nur an
 7tv.io und nur an der Mutation. Editor-Lesen: jede Zeile der Tabelle 2.3, mit denselben Wertepaaren wie K4s Test zu
 `BotAccountEditorEntry.Of`; fremder Inhaber; doppelter Eintrag; kein `Authorization`. Arbiter: `startLocked` ist wahr
@@ -587,20 +693,31 @@ Dateien: neu `core/wishes/wish-bot-activation.ts` (+ Spec). Abhängig von: T3, T
   Ablauf ohne DOM testbar ist.
 
 Tests (gefälschte Zeit, `HttpTestingController`, Live-Stub über `EVENT_SOURCE_FACTORY`):
-- AK99 mit Nachtrag: `activate` erst nach der Antwort der Mutation, nie vor ihr (verzögerte Mutationsantwort); Prüfweg nur
-  bei `usableEditor` und `usableInvitation`; nach `lackingPrivileges`, `rejected`, `unknown` **keine** Api-Schreibanfrage
-  ohne Klick, und „Jetzt prüfen“ nur nach einem nutzbaren Lesen; `needsRepair` und `unreadable` führen nie zu `activate`.
-- Identität: `activate` trägt die IDs des Vorbereitungs-Reads; 409 `wish_bot_account_changed` → `botChanged`; Kontowechsel
-  während des Token-Schritts und während einer 429-Pause.
-- „Erneut prüfen“: genau ein `GET`, **kein** `POST`, in drei Lagen (Anfrage inzwischen zurückgezogen; Anfrage mit
-  `activationError` beendet; Anfrage älter als zehn Minuten).
-- Abgleich: verlorenes 202 mit offener Anfrage → `observing`; verlorenes 202 ohne Anfrage → `apiUnknown`; Fehler mit Code →
-  `apiRejected` (403 `wish_bot_activation_forbidden`, AK105); 409 `wish_bot_already_active` → bestätigt.
-- Beobachten: Bestätigung nach `wish.changed`; über den 10-s-Takt ohne Ereignis; jeder `activationError`; `withdrawn`;
-  Fristende bei hängendem Read → `unconfirmed`, die späte Antwort ändert nichts; Antworten in vertauschter Reihenfolge; eine
-  Anfrage, die nach 300 s noch offen ist, bleibt `unconfirmed` und nicht aktiv (AK101).
-- Arbiter (AK106): ein echter Startpunkt (der Wunsch-Add) wird während verzögerter Mutation **und** während verzögertem
-  `activate` abgewiesen, während des Beobachtens nicht; belegter Arbiter → nichts gesendet.
+- AK99 mit Nachtrag: die Aktivierungsanfrage erst nach der Antwort der Mutation, nie vor ihr (verzögerte Antwort); Prüfweg
+  nur bei `usableEditor` und `usableInvitation`; nach `lackingPrivileges`, `rejected`, `unknown` **keine** Api-Schreibanfrage
+  ohne Klick, und „Jetzt prüfen“ nur nach einem nutzbaren Lesen; `needsRepair` und `unreadable` führen nie dorthin; je
+  Durchgang höchstens ein POST; kein Aufruf trifft die K4-Route.
+- Ziel: die Anfrage trägt die IDs aus `targeting`; dieselbe Kanalbezeichnung mit anderer Twitch-ID nach dem Token-Schritt →
+  zurück zur Zustimmung, Haken gelöscht, **keine** Mutation; ebenso bei gewechselter Inhaber- oder Bot-ID; 409
+  `wish_bot_account_changed` → `targetChanged` mit dem Zusatz zur Einladung.
+- „Erneut prüfen“: genau ein `GET`, **kein** `POST`, in drei Lagen (Anfrage inzwischen zurückgezogen; mit `activationError`
+  beendet; älter als zehn Minuten).
+- Mehrdeutige Antwort (R2-P1a): Status 0, Timeout, 500 mit `unexpected_error`, 503 → genau ein `GET`, Endzustand
+  `unresolved` mit dem gelesenen Stand; **verlorene Antwort, danach von jemand anderem zurückgezogen: der Dialog bietet
+  keinen Weg, der ohne neue Zustimmung, neues Editor-Lesen und neuen Arbiter-Anspruch einen zweiten POST sendet**; „Neu
+  beginnen“ löscht den Haken.
+- Eindeutige Antworten: 403 `wish_bot_activation_forbidden` → `apiRejected` (AK105); 409 `wish_bot_already_active` →
+  `alreadyActive`; 404 ohne Code, 405, HTML → `versionMismatch`; `GET` ohne `mode` in `targeting` → `versionMismatch`, bevor
+  eine Anfrage an 7TV geht.
+- Beobachten (R2-P2a): Bestätigung mit passendem Stempel und `mode = bot` → `confirmed`; dieselbe mit `mode = fallback` →
+  `confirmedFallback`; `enabled` mit anderem `activatedAtUtc` → `supersededActive`; `enabled` mit anderer Bot-ID →
+  `supersededActive`; offene Anfrage mit anderem Stempel → `replaced`, die neue wird nicht weiter beobachtet; jeder
+  `activationError`; `withdrawn`; Bestätigung über den 10-s-Takt ohne Ereignis; Fristende bei hängendem Read →
+  `unconfirmed`, die späte Antwort ändert nichts; vertauschte Antworten; eine nach 300 s noch offene Anfrage bleibt
+  `unconfirmed` und nicht aktiv (AK101); Stempel mit Mikrosekunden werden als Zeichenketten verglichen.
+- Arbiter (AK106): ein echter Startpunkt (der Wunsch-Add) wird während verzögerter Mutation, während verzögertem POST **und**
+  während `reconciling` abgewiesen, während `targeting`, Token-Schritt und Beobachten nicht; belegter Arbiter → nichts
+  gesendet.
 - Fristen: Vorbereitung 30 s, Schreiben 90 s, Abwicklung 25 s enden je in ihrem Zustand und geben den Anspruch frei;
   Zerstören des Ablaufs in jeder Phase gibt den Anspruch frei.
 - AK100: Kein Aufruf des Wunsch-Dienstes bekommt das Token.
@@ -616,7 +733,10 @@ Tests: ohne Haken löst weder Klick noch Enter noch Leertaste auf „Bestätigen
 Durchgang; Rolle `dialog`, zugänglicher Name in jedem Schritt derselbe und genau eine Überschrift mit der Titel-ID; die drei
 Aussagen über ihre Schlüssel (AK98); Token-Schritt: „Zurück“ erhält den Haken, das Speichern eines Tokens führt weiter;
 Schließen (Escape, Abbrechen) in den vier gesperrten Zuständen wirkungslos, danach wieder möglich; je Zustand aus 2.4 genau
-die genannten Folgeknöpfe; Rückgabe `true` nur nach Bestätigung; Statuszeile bleibt montiert. `SheetDrag`: ein Zug über die
+die genannten Folgeknöpfe; Rückgabe `true` nur bei `confirmed` (nicht bei
+`confirmedFallback`, `supersededActive`, `alreadyActive`, `unresolved`); `unresolved` zeigt keinen Knopf, der sendet, nur
+„Neu beginnen“ und „Schließen“; `targetChanged` zeigt die Zustimmung mit gelöschtem Haken und Hinweis; Statuszeile bleibt
+montiert. `SheetDrag`: ein Zug über die
 Schwelle schließt bei gesetztem `disableClose` nicht und federt zurück, ohne es schließt er wie bisher.
 
 ### T7 (Web): Abschnitt „Bot-Modus“
@@ -631,7 +751,8 @@ Tests: jede Zeile der Tabelle in 2.6; `canActivate = null` zeigt den Knopf; ohne
 `wish_bot_already_active` beim Zurückziehen → Anzeige „aktiv“, Meldung, kein weiterer Schreibaufruf, und zwar für einen Mod
 (kein Abschalten-Knopf) wie für den Broadcaster (Knopf mit voller Bestätigung); 409 `wish_state_conflict` → neu gelesen; ein
 verspäteter „offen“-Stand nach dem Zurückziehen ändert nichts; „Erneut prüfen“ liest nur; Abschalten erst nach Bestätigung;
-403 beim Abschalten → Knopf weg, Erklärung; ein Notaus ohne Ereignis erscheint nach dem 60-s-Takt als Rückfall;
+403 beim Abschalten → Knopf weg, Erklärung; Antwort ohne `mode` → Hinweis „Seite neu laden“, keine Knöpfe;
+Zurückziehen gegen 404 ohne Code → Hinweis, **kein** Ausweichen auf `DELETE …/wishes/bot`; ein Notaus ohne Ereignis erscheint nach dem 60-s-Takt als Rückfall;
 `botModeAvailable = false` bei `mode = fallback` zeigt den Rückfall (AK103).
 
 ### T8 (Web): Karten und Wünsche-Seite
@@ -648,7 +769,9 @@ die vier Hinweise offener Wünsche; **Listen-Test gegen `de.json` und `en.json`*
 `wishes.pending.hint.*`, `wishes.bot.suspended.*`, `wishes.bot.activationError.*` (AK104); Karte: Kennzeichen genau bei
 `botOwned`; die drei Bot-Zeilen; **Auftrag über beide Enden** (AK105): „wird entfernt“ bis `removed`, und nach verworfenem
 Auftrag (Verlängern, Rückfall) steht `botRemove` wieder da; Seite: 409 `wish_not_bot_owned` und `wish_bot_unavailable` als
-Meldung, `botRemove` erst nach Bestätigung, Rückfallhinweis genau bei `mode = fallback`, auch in einem Kanal ohne Wünsche.
+Meldung, `botRemove` erst nach Bestätigung, Rückfallhinweis genau bei `mode = fallback`, auch in einem Kanal ohne Wünsche;
+**Moduswechsel ohne `wish.changed`** (Notaus, während ein freigegebener Bot-Wunsch sichtbar ist): Hinweis erscheint, „Offen“,
+„Laufend“ und die Zusammenfassung werden genau einmal neu geladen, und der Wunsch zeigt danach „In 7TV hinzufügen“.
 
 ### T9 (Web): Playwright
 
@@ -659,10 +782,11 @@ statt `fastForward`.
 **Recorder (AK100) für die ganze Datei:** Eine Fixture zeichnet in jedem Fall jede Anfrage des Browser-Kontexts auf. Das
 Token ist ein festes Kennwort. Nach jedem Fall: Es steht in keiner Anfrage an `/api/**` (URL, alle Header, Körper), und es
 steht in den Anfragen an 7tv.io **genau** an der Mutation (`Authorization`), nicht am Editor-Lesen. Der Recorder läuft
-bewusst weiter, nachdem ein Token in der Sitzung liegt (Fälle 2 bis 7).
+bewusst weiter, nachdem ein Token in der Sitzung liegt (Fälle 2 bis 12).
 
 1. Schreibweg bis bestätigt: Settings-Tab → Dialog → Haken → Token-Schritt → Lesen `absent` → Mutation (`PENDING`) →
-   `activate` mit den erwarteten IDs → Read zeigt `mode = bot` → Abschnitt „aktiv“. Reihenfolge der Anfragen geprüft (AK99).
+   `POST …/activation` mit den IDs des Ziels → Read zeigt `enabled`, `activatedAtUtc` = Stempel, `mode = bot` → Abschnitt
+   „aktiv“. Reihenfolge der Anfragen geprüft (AK99); keine Anfrage an die K4-Route.
 2. Prüfweg: Lesen `usableEditor` → kein Token-Schritt, keine Mutation, `activate` (AK99-Nachtrag).
 3. Ablehnung durch 7TV (`LACKING_PRIVILEGES`, HTTP 200), danach Lesen `absent`: keine Anfrage an `activate`, Grund im Dialog,
    kein „Jetzt prüfen“.
@@ -674,6 +798,17 @@ bewusst weiter, nachdem ein Token in der Sitzung liegt (Fälle 2 bis 7).
 7. Abschalten: Bestätigung → `DELETE …/wishes/bot` → danach zeigt keine Karte „Bot entfernt bei Ablauf“ (AK102).
 8. Dialog-Vertrag: genau ein Dialog im DOM während des Token-Schritts; zugänglicher Name; Fokus kehrt nach dem Schließen auf
    den auslösenden Knopf zurück; im Touch-Projekt schließt ein Zug am Griff während des Schreibens nicht.
+9. **Freigabe-Gate, verlorene Antwort mit Zurückziehen (R2-P1a):** der POST wird nach dem Absenden abgebrochen; das `GET`
+   danach zeigt keine Anfrage (jemand hat zurückgezogen) → `unresolved`, kein zweiter POST, auch nicht nach jedem im Dialog
+   erreichbaren Klick außer einer neuen Zustimmung; dieselbe Lage mit 500 `unexpected_error`.
+10. **Freigabe-Gate, Rollback bei offenem Tab (R2-P1b):** (a) `GET` antwortet in der K4-Form → Hinweis „Seite neu laden“ im
+    Abschnitt und im Dialog, keine Anfrage an 7TV; (b) K5-Form beim Lesen, danach 404 ohne Code auf `…/activation` →
+    Hinweis samt Satz zur Einladung, keine Anfrage an `…/activate`; (c) 404 auf das Zurückziehen → Hinweis, kein
+    `DELETE …/wishes/bot`.
+11. Zielwechsel über den Token-Schritt (R2-P2d): das Lesen nach dem Token zeigt eine andere Twitch-ID → Zustimmung mit
+    gelöschtem Haken, keine Mutation.
+12. 429 mit Einladung in der Pause (R2-P2c): erste Mutation verkleidetes 429, das Editor-Lesen vor der Wiederholung zeigt
+    `usableInvitation` → keine zweite Mutation, „Jetzt prüfen“.
 
 Gate zusätzlich: `npm --prefix web run e2e`, ohne Api auf `:5151`. Rote Fälle quer durch fremde Dateien zuerst auf eine
 laufende Api oder Speicherdruck prüfen, dann die Suite allein wiederholen.
@@ -687,16 +822,18 @@ Abhängig von: T1 bis T9.
   `node scripts/coverage-local.mjs` (beide Hälften, weil Backend berührt ist).
 - UI-Checkliste „Neue UI bauen“ für Dialog, Abschnitt, Karte; Audit-Harness für Settings-Tab und Wünsche-Seite.
 - **Spec-Nachtrag zu K5** (`docs/superpowers/specs/2026-11-17-wunsch-emotes-spec.md`): „Kein Backend außer dem, was K4
-  liefert“ aufgehoben, Umfang wie 2.1; AK99 mit dem Wortlaut aus 2.4; Ergebnis der Probe statt „Probe vor Baubeginn“; die
+  liefert“ aufgehoben, Umfang wie 2.1 (zwei neue Routen, die K4-Routen unverändert); AK99 mit dem Wortlaut aus 2.4; Ergebnis der Probe statt „Probe vor Baubeginn“; die
   Abweichungen A1 bis A12; Verweis auf diesen Plan. Die Zeile der Kanal-Api im K4-Abschnitt bekommt einen Verweis auf den
   Nachtrag.
-- `docs/Operations.md` „Bot account“: ein Absatz, dass Api und Web dieser Änderung gemeinsam ausgeliefert werden (ein
-  Image), keine Migration, und was ein Tab mit altem Bundle sieht (Abschnitt 6).
+- `docs/Operations.md` „Bot account“: Abschnitt „Upgrade and rollback (#488)“ nach Abschnitt 6 dieses Plans: ein Image für
+  Api und Web, keine Migration, die Reihenfolge vor einem Rollback, was ein offener Tab sieht; der dokumentierte Aufruf von
+  Hand nennt die neue Route `…/wishes/bot/activation` mit Körper statt der K4-Route.
 - `docs/Feature-Ideen-2026-08-01.md`: Statuszeile `A18` (Tabelle und Abschnitt); nach T11 nachziehen.
 - `CLAUDE.md`, Umsetzungsstand, Zeile „Wunsch-Emotes“.
 - `docs/DECISIONS.md`: zweiter englischer Eintrag für die reinen Frontend-Verträge (Arbiter-Teilnehmer `editor` samt
   Anspruch über die Api-Abwicklung; die Mutation sendet allein `emoteSet.manage`; fünf Editor-Zustände und der AK99-Nachtrag;
-  `SheetDrag` achtet `disableClose`). Der Backend-Eintrag steht schon in T2.
+  `SheetDrag` achtet `disableClose`; Wiederherstellung nach einer mehrdeutigen Antwort liest nur). Der Backend-Eintrag steht
+  schon in T2.
 
 ### T11: Live-Durchgang AK107 und Regel 16 (Betreiber am Browser, Agent begleitet)
 
@@ -711,7 +848,7 @@ offenen Probe-Punkten, Statuszeilen aus T10 nachgezogen.
 |---|---|---|---|
 | AK97 | Probe der Mutation dokumentiert | erledigt (`78ad448b`) | Probe-Notiz, DECISIONS 2026-11-29; Reste in T11 |
 | AK98 | Bestätigen gesperrt bis Haken, drei Aussagen, Rolle, Name | T6 | Vitest, Playwright 8 |
-| AK99 (mit Nachtrag) | wann `activate` gesendet werden darf | T5, T9 | Vitest; Playwright 1 bis 4 |
+| AK99 (mit Nachtrag) | wann die Aktivierungsanfrage gesendet werden darf | T5, T9 | Vitest; Playwright 1 bis 4, 9, 11, 12 |
 | AK100 | Token in keiner `/api/**`-Anfrage | T2, T5, T9 | Api-Test, Vitest, Recorder über alle Fälle |
 | AK101 | 60 s ohne Bestätigung → „noch nicht bestätigt“, nicht aktiv | T5, T6, T9 | Vitest, Playwright 5 |
 | AK102 | Abschalten nicht angeboten ohne Recht; kein Kennzeichen nach dem Abschalten | T7, T8, T9 | Vitest, Playwright 7; Api-403 ist K4-Bestand |
@@ -759,7 +896,7 @@ Vorbedingungen, geprüft in der Sitzung der Schritte:
 | L2 | Netzwerkansicht öffnen, „Bot-Modus aktivieren“ klicken | Dialog mit drei Aussagen; „Bestätigen“ ohne Haken löst nichts aus | AK98 |
 | L3 | Haken setzen und bestätigen | Editor-Lesen ohne `Authorization`; danach Token-Schritt **im selben Dialog** | 2.9 |
 | L4 | 7TV-Token von `olaf_olaf_son` einfügen | genau eine Mutation an `7tv.io/v4/gql`, nur `emoteSet.manage = true`; Antwort `state = PENDING`. **Offener Punkt 1:** nimmt 7TV die Berechtigungen ohne `user.manageProfile` an? Lehnt 7TV ab: Durchgang anhalten, Betreiber entscheidet (B4) | AK99, Probe-Rest |
-| L5 | Warten, nichts klicken | `activate` mit beiden erwarteten IDs, 202. Zeit bis zur Bestätigung notieren. Bestätigt binnen 60 s → „aktiv“; sonst „noch nicht bestätigt“ | AK99, AK101 |
+| L5 | Warten, nichts klicken | `POST …/wishes/bot/activation` mit beiden erwarteten IDs, 202 mit Stempel; nach der Bestätigung trägt der Read `activatedAtUtc` = Stempel. Zeit bis zur Bestätigung notieren. Bestätigt binnen 60 s → „aktiv“; sonst „noch nicht bestätigt“ | AK99, AK101 |
 | L6 | Nur falls „noch nicht bestätigt“: nach zwei Minuten „Erneut prüfen“ | genau ein `GET`, kein `POST`; Abschnitt zeigt später „aktiv seit“, „aktiviert von“ | P1-1 live |
 | L7 | In der Netzwerkansicht nach dem Token-Anfang in allen Anfragen an `/api/` suchen | kein Treffer | AK100 |
 | L8 | Wünsche-Tab: Handeintrag für das erste Test-Emote | `freigegeben` mit „Der Bot fügt das Emote hinzu“, dann `aktiv` mit „Bot entfernt bei Ablauf“; das Emote ist in 7TV im Set | AK107 Kern, **offener Punkt 1b:** der Bot kann mit diesem Recht schreiben |
@@ -768,14 +905,26 @@ Vorbedingungen, geprüft in der Sitzung der Schritte:
 | L11 | Wünsche-Tab: Handeintrag für das zweite Test-Emote | binnen eines Schreibversuchs: Rückfallhinweis auf der Wünsche-Seite, der Wunsch zeigt „In 7TV hinzufügen“; Abschnitt: Rückfall mit Grund „kein Editor“, `mode = fallback` im Read | AK107, AK103 |
 | L12 | „Abschalten“ klicken und bestätigen | Abschnitt „aus“; keine Karte zeigt „Bot entfernt bei Ablauf“; der erste Wunsch bleibt `aktiv` | AK102 |
 | L13 | Den Worker-Prozess anhalten (Strg+C im Worker-Fenster) | – | Vorbereitung, hält den Zustand „Anfrage offen“ gezielt fest |
-| L14 | „Bot-Modus aktivieren“, Haken, bestätigen (Token liegt noch in der Sitzung) | Lesen `absent` → Mutation `PENDING` → `activate` 202 → nach 60 s „noch nicht bestätigt“ | AK101 |
+| L14 | „Bot-Modus aktivieren“, Haken, bestätigen (Token liegt noch in der Sitzung) | Lesen `absent` → Mutation `PENDING` → `…/activation` 202 → nach 60 s „noch nicht bestätigt“ | AK101 |
 | L15 | Dialog schließen; im Abschnitt „Anfrage zurückziehen“ | `DELETE …/wishes/bot/request` mit dem Stempel, 204; Abschnitt „aus“ | BE4 live (Regel 16) |
 | L16 | Vorbereiteten `curl` ausführen: dieselbe Mutation noch einmal | **Offener Punkt 2b:** Antwortform bei offener Einladung ins Protokoll | Probe-Rest |
 | L17 | Den Worker wieder starten, zwei Takte warten | Abschnitt bleibt „aus“; der Bot nimmt die Einladung **nicht** an (keine Anfrage, keine Zustimmung) | Zurückziehen wirkt |
 | L18 | Tab neu öffnen (Token weg), „Bot-Modus aktivieren“, Haken, bestätigen | Lesen `usableInvitation` → **kein** Token-Schritt, keine Mutation; `activate` → der Bot nimmt an → „aktiv“; der zweite Wunsch wird hinzugefügt. Ob zwischendurch „Einladung offen“ erscheint, wird nur notiert | Prüfweg, AK99-Nachtrag |
-| L19 | Aufräumen, je ein Schritt: Bot-Modus abschalten; beide Test-Emotes über Emote Purge entfernen; in 7TV den Bot austragen; in 7TV prüfen, dass `sensitron` kein Editor von `olaf_olaf_son` ist (seit `36d99e81` ausgetragen), sonst austragen; Set mit dem Snapshot vergleichen; Stack abbauen, Schlüssel vernichten | Ausgangszustand V3 wiederhergestellt | Aufräumen |
+| L19 | Aufräumen, je ein Schritt: Bot-Modus abschalten; beide Test-Emotes über Emote Purge entfernen; in 7TV den Bot austragen; in 7TV prüfen, dass `sensitron` kein Editor von `olaf_olaf_son` ist (seit `36d99e81` ausgetragen), sonst austragen; Set mit dem Snapshot vergleichen. Stack und Schlüssel bleiben bis nach L22 | Ausgangszustand V3 wiederhergestellt | Aufräumen |
 
-Nicht live herstellbar und deshalb nur durch Tests gedeckt: der Wechsel des Bot-Kontos (409 `wish_bot_account_changed`,
+Rollback bei offenem Tab (Freigabe-Szenario, R2-P1b), nach L19 und vor dem Abbau des Stacks; der Bot ist ausgetragen, der
+Modus aus:
+
+| # | Anweisung an den Betreiber | Erwartung | Deckt |
+|---|---|---|---|
+| L20 | Settings-Tab offen lassen, „Bot-Modus aktivieren“ klicken, Haken setzen, **nicht** bestätigen | Dialog wartet in der Zustimmung | Vorbereitung |
+| L21 | Die Api anhalten und den Stand `8389f330` (K4, eigener Worktree von `main`, gebaut) gegen dieselbe Datenbank auf `:5151` starten | Api-Log zeigt den Start; der Tab bleibt offen | Rollback-Image |
+| L22 | Im offenen Dialog „Bestätigen“ klicken | Hinweis „Seite neu laden“; in der Netzwerkansicht **keine** Anfrage an 7tv.io mit `Authorization` und keine an `…/wishes/bot/activate`; der Abschnitt zeigt nach dem nächsten Lesen denselben Hinweis | 2.12 |
+
+Danach die K5-Api wieder starten oder den Stack abbauen.
+
+Nicht live herstellbar und deshalb nur durch Tests gedeckt: die verlorene Antwort mit Zurückziehen (Playwright Fall 9),
+der Wechsel des Bot-Kontos (409 `wish_bot_account_changed`,
 bräuchte ein zweites Bot-Konto), `needsRepair` (bräuchte einen Editor-Eintrag ohne das Recht; der Betreiber kann ihn in 7TV
 von Hand anlegen, Kür nach L19) und der Wettlauf Zurückziehen gegen Bestätigung.
 
@@ -786,18 +935,31 @@ Nach dem Durchgang: Protokoll schreiben; die Antwortformen und das Ergebnis zu P
 
 ---
 
-## 6. Gates, Auslieferung
+## 6. Gates, Auslieferung, Rollback
 
-- „Fertig“: alle Gates aus T10 grün und T11 bestanden.
-- **Keine Migration.** Ein neuer Fehlercode (`wish_bot_account_changed`), keine neue Audit-Aktion, keine neue Konfiguration.
+- „Fertig“: alle Gates aus T10 grün und T11 bestanden. **Freigabe-Gates** darüber hinaus, einzeln im PR genannt: Playwright
+  Fall 9 (verlorene Antwort mit Zurückziehen) und Fall 10 (Rollback bei offenem Tab), der Api-Test „Zurückziehen als Mod
+  nach der Bestätigung“, und L20 bis L22.
+- **Keine Migration.** Ein neuer Fehlercode (`wish_bot_account_changed`), zwei neue Routen, drei neue Felder am Read, keine
+  neue Audit-Aktion, keine neue Konfiguration. Die K4-Routen `…/wishes/bot/activate` und `DELETE …/wishes/bot` sind
+  unverändert.
 - **Api und Web werden gemeinsam ausgeliefert**, und das ergibt sich von selbst: Das Api-Image trägt das Web-Bundle. Der
-  Worker ändert sich nicht (er liest keine der neuen Formen) und muss nicht neu ausgerollt werden.
-- Ein Browser-Tab mit altem Bundle gegen die neue Api: Auf Prod gibt es kein altes Bundle mit Bot-Oberfläche (K5 ist die
-  erste). Ein Aufruf von `activate` ohne Körper antwortet 400 `invalid_request_body`; niemand außer dem Betreiber ruft die
-  Route heute.
-- Rollback: das vorige Api-Image. Es kennt die neue Route nicht und nimmt `activate` ohne Körper; da Bundle und Api im
-  selben Image liegen, passen beide wieder zusammen. Eine offene Anfrage aus der Zeit dazwischen lässt sich mit dem alten
-  `DELETE …/wishes/bot` zurückziehen.
+  Worker ändert sich nicht und muss nicht neu ausgerollt werden.
+- **Upgrade:** Api-Image tauschen. Offene Tabs aus der Zeit davor haben keine Bot-Oberfläche; nichts zu beachten.
+- **Rollback auf das Image vor K5**, in dieser Reihenfolge, solange das K5-Image noch läuft:
+  1. Notaus des Bot-Kontos einschalten (Admin-Seite). Damit bestätigt der Worker keine Anfrage mehr und nimmt keine
+     Einladung an; die Anfrage bleibt liegen (Plan-487 2.9 „Global nicht verfügbar → Anfrage bleibt liegen“).
+  2. Offene Anfragen zurückziehen, je Kanal über den Abschnitt (die bedingte Route). Welche Kanäle eine haben, zeigt eine
+     Abfrage auf `ChannelWishSettings` (`BotActivationRequestedAtUtc` gesetzt, `BotModeEnabled` falsch); das Runbook in
+     `docs/Operations.md` nennt sie.
+  3. Image tauschen.
+  4. Notaus wieder aus, wenn der Bot weiterlaufen soll.
+  **Nicht empfohlen** und im Runbook ausdrücklich ausgeschlossen: eine offene Anfrage nach dem Tausch mit dem alten
+  `DELETE …/wishes/bot` aufzuräumen, solange der Worker bestätigen kann. Das ist der Wettlauf, den die neue Route beseitigt
+  (bestätigt der Worker dazwischen, schaltet das `DELETE` ab und beendet jedes Bot-Eigentum). Muss nach dem Tausch doch
+  aufgeräumt werden: erst Notaus, dann per Read prüfen, dass der Modus nicht aktiv ist, dann erst `DELETE`.
+- **Offene K5-Tabs nach dem Rollback** (2.12): Sie zeigen „Seite neu laden“ und senden weder an 7TV noch an die K4-Routen.
+  Der Identitätsschutz kann so nicht still entfallen: Die geschützte Route gibt es im alten Image nicht.
 - Der Bot-Schalter auf Prod bleibt aus, bis der Betreiber den Pilot freigibt (Spec Abschnitt 12, Punkte 7 bis 9); mit
   ausgeschaltetem Schalter zeigt K5 auf Prod nichts (2.6, erste Zeile).
 - Vor dem Merge: Opus-Review, `/codex:review --model gpt-6.2-sol` über den Branch, Ergebnis dem Betreiber vorlegen. Der Merge
@@ -811,6 +973,12 @@ Nach dem Durchgang: Protokoll schreiben; die Antwortformen und das Ergebnis zu P
   Abschnitt sichtbar; eine Obergrenze für „Anfrage offen“ gibt es nicht, weil K4 keine hat.
 - `canActivate = null` für einen Mod: Der Knopf steht, das 403 kommt erst nach Haken und gegebenenfalls Token und Mutation.
   Die Mutation eines solchen Mods lehnt 7TV in der Regel vorher ab (`LACKING_PRIVILEGES`); bleibt als R10.
+- Eine Aktivierungsanfrage, deren Antwort verloren ging, lässt sich dem Versuch nicht zuordnen (die Zeile trägt keine
+  Kennung des Versuchs, und eine solche bräuchte eine Spalte). Der Dialog zeigt deshalb nur den Stand des Kanals; der
+  Abschnitt übernimmt. Das ist gewollt, nicht übersehen.
+- `activationError` trägt keinen Stempel. Endet eine Ersatzanfrage eines anderen Verwalters mit einem Fehler, während der
+  Dialog noch beobachtet, zeigt er diesen Fehler als Stand des Kanals.
+- Die ungeschützte K4-Route bleibt erreichbar (N5).
 
 ---
 
@@ -833,6 +1001,10 @@ Nach dem Durchgang: Protokoll schreiben; die Antwortformen und das Ergebnis zu P
 | R13 | Das Herausziehen des gemeinsamen Teils aus `DeactivateAsync` ändert das K4-Verhalten nicht | ein K4-Test zu `DELETE …/wishes/bot` wird rot oder muss angepasst werden (darf er nicht) |
 | R14 | Der Stempel `activationRequestedAtUtc` kommt verlustfrei durch JSON und Query zurück | T2/T3: Zurückziehen antwortet 409 `wish_state_conflict` für die eigene Anfrage |
 | R15 | Das 60-s-Auffrischen kostet nichts Spürbares (`InteractiveRead`, kein 7TV-Aufruf) | Rate-Limit-Ausnahmen der Policy auf `/admin/monitoring` nach dem Pilot |
+| R17 | Ein unbekannter Pfad unter `/api/` antwortet im K4-Image mit 404 oder 405 und nicht mit der SPA-Startseite als 200 | L22 zeigt weder Hinweis noch Fehler; die Erkennung behandelt deshalb auch eine 2xx-Antwort ohne die erwartete Form als Versatz (2.12) |
+| R18 | Der Notaus hält jede Bestätigung und jede Annahme an, solange er an ist | Vor einem Rollback bestätigt der Worker trotz Notaus eine Anfrage. Dann taugt Schritt 1 des Rollbacks nicht und der Bot-Schalter muss aus |
+| R19 | Die Prüfung vor jedem Senden (zwei Reads) verlängert die Mutation nicht über die 90 s hinaus | T5: der Fristen-Test für `writing` schlägt mit realistischen Read-Zeiten an |
+| R20 | `activatedAtUtc` und der Stempel der 202-Antwort sind zeichengleich serialisiert | T2-Test; live L5. Sonst endet jede Bestätigung als `supersededActive` |
 | R16 | Parallele Sessions teilen den Git-Index; `de.json`/`en.json` sind Konfliktherde | fremde Schlüssel im Diff einer Task. Dateien exakt stagen, Tasks nacheinander |
 
 ---
@@ -847,9 +1019,10 @@ Offen:
 |---|---|---|
 | B4 | Falls L4 zeigt, dass 7TV `manageProfile` verlangt (oder L8, dass der Bot ohne es nicht schreiben kann): mitsenden? | nicht vorentschieden; der Durchgang hält an |
 | N1 | Die Probe zu B4 (Anlegen mit Minimalrechten per `curl`, Annahme durch den Bot im K4-Stack, ein Schreibversuch) vor T4 vorziehen? Sie kostet einen kurzen Lauf mit dem vorhandenen Stack und entscheidet, ob der Schreibweg mit einem oder zwei Rechten gebaut wird | nein, bleibt in T11; fällt sie dort durch, ändert sich eine Konstante und ein Test |
-| N2 | `activate` verlangt neben der erwarteten Bot-ID auch die erwartete Twitch-ID des Kanals (über BE3 hinaus, Sol P1-3) | ja |
+| N2 | Die neue Aktivierungsroute verlangt neben der erwarteten Bot-ID auch die erwartete Twitch-ID des Kanals (über BE3 hinaus, Sol P1-3) | ja |
 | N3 | Die Inhaber-ID kommt nur mit `includeOwner=true`, nicht bei jedem Read | ja; sonst löst jeder Beobachtungs-Read den Listendienst aus |
-| N4 | `DELETE …/wishes/bot` behält seinen Zweig „nur Anfrage“ (K4-Vertrag), obwohl das Frontend ihn nicht mehr benutzt | ja; ihn zu entfernen wäre ein zweiter Vertragswechsel ohne Not und bräche den Rollback-Weg aus Abschnitt 6 |
+| N4 | `DELETE …/wishes/bot` behält seinen Zweig „nur Anfrage“ (K4-Vertrag), obwohl das Frontend ihn nicht mehr benutzt | ja; ihn zu entfernen wäre ein zweiter Vertragswechsel ohne Not |
+| N5 | Die ungeschützte K4-Route `POST …/wishes/bot/activate` bleibt im K5-Image erreichbar (Leitplanke: unverändert lassen). Soll sie nach dem ersten Deploy, der hinter K5 liegt, entfallen? | bleibt in K5; Entfernen als Folge-Issue nach dem Rollback-Fenster, nicht Teil dieses Plans |
 
 ---
 
@@ -857,9 +1030,10 @@ Offen:
 
 - Kein fertiger Code; Signaturen, Zustände und Tabellen nur als Vertrag.
 - Jede AK97 bis AK108 hat eine Task (Abschnitt 4).
-- Jeder Sol-Befund der Runde 1 steht in der Zuordnungstabelle mit Abschnitt und Task; keiner ist abgelehnt, zwei sind
-  eingeschränkt und begründet.
+- Jeder Sol-Befund der Runden 1 und 2 steht in einer Zuordnungstabelle mit Abschnitt und Task; keiner ist abgelehnt, zwei
+  aus Runde 1 sind eingeschränkt und begründet.
+- Kein Weg im Plan sendet nach einer mehrdeutigen Antwort erneut; kein Weg weicht auf eine K4-Route aus.
 - Backend-Tasks stehen vor den Frontend-Tasks, die sie brauchen (T1, T2 vor T3).
 - Jede Task nennt Dateien, Abhängigkeiten und was ihre Tests prüfen.
 - Regeln 3, 4, 7, 11, 16 für das Backend: DECISIONS in T2, Service-Interface statt Handler-Logik, neuer Code in drei
-  Dateien, Tests in beiden Testprojekten, Live in T11 (L5, L15).
+  Dateien, Tests in beiden Testprojekten, Live in T11 (L5, L15, L20 bis L22).
