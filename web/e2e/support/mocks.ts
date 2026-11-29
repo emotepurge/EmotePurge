@@ -3782,6 +3782,27 @@ export async function mockWishBackend(
       const body = bodyText ? (JSON.parse(bodyText) as Record<string, unknown>) : null;
       const numeric = rest[0] !== undefined && /^\d+$/.test(rest[0]) ? Number(rest[0]) : null;
 
+      // The bot mode's own routes (#488, `…/wishes/bot/**`) are no wish call: every wishes page and
+      // settings tab reads the state, so the default answers "bot mode not offered" without being
+      // recorded. A spec about the bot registers `mockWishBot`, which wins (a later route does).
+      if (rest[0] === 'bot') {
+        return method === 'GET' && rest.length === 1
+          ? fulfillJson(
+              route,
+              200,
+              buildWishBotChannel({
+                available: false,
+                listed: false,
+                canActivate: null,
+                botSevenTvUserId: null,
+                twitchChannelId: null,
+                ownerSevenTvUserId: null,
+                ownerLookup: 'skipped',
+              }),
+            )
+          : fulfillJson(route, 404, null);
+      }
+
       let kind: MockWishCallKind;
       if (rest.length === 0) {
         kind = method === 'GET' ? 'list' : 'create';
@@ -4247,4 +4268,291 @@ export async function mockSevenTvEmoteReads(
     }),
   );
   return { requests };
+}
+
+// ---------------------------------------------------------------------------
+// Wish emotes: the bot mode (#488, K5). The channel's bot state behind `…/wishes/bot/**` and the
+// editor entry of the bot account behind 7TV's GQL, each stateful and recording what it saw.
+// ---------------------------------------------------------------------------
+
+/** The bot's 7TV user, the channel owner's 7TV user and the Twitch id these mocks use by default. */
+export const WISH_BOT_SEVEN_TV_USER_ID = 'bot-7tv-user';
+export const WISH_OWNER_SEVEN_TV_USER_ID = 'owner-7tv-user';
+export const WISH_TWITCH_CHANNEL_ID = 'twitch-1';
+
+/**
+ * `GET …/wishes/bot` (`WishBotChannel`) as the Api sends it with `includeOwner`: bot mode offered and
+ * off, the caller may activate, owner looked up. Override freely; {@link mockWishBot} hides the owner
+ * again for a read without `includeOwner`.
+ */
+export function buildWishBotChannel(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    available: true,
+    listed: true,
+    enabled: false,
+    activationPending: false,
+    activationRequestedAtUtc: null,
+    activationError: null,
+    canActivate: true,
+    canDeactivate: true,
+    suspendedReason: null,
+    editorCheckedAtUtc: null,
+    activatedByLogin: null,
+    activatedAtUtc: null,
+    botSevenTvUserId: WISH_BOT_SEVEN_TV_USER_ID,
+    mode: 'manual',
+    twitchChannelId: WISH_TWITCH_CHANNEL_ID,
+    ownerSevenTvUserId: WISH_OWNER_SEVEN_TV_USER_ID,
+    ownerLookup: 'ok',
+    ...overrides,
+  };
+}
+
+export type MockWishBotCallKind = 'read' | 'activation' | 'withdraw' | 'deactivate' | 'activate';
+
+/** One request {@link mockWishBot} saw, in arrival order. */
+export interface MockWishBotCall {
+  index: number;
+  kind: MockWishBotCallKind;
+  method: string;
+  /** `read` only: whether it asked for the owner (the dialog's reads do, the section's do not). */
+  includeOwner: boolean;
+  /** `read` with `includeOwner` only: the zero-based number among those reads; `null` otherwise. */
+  ownerReadIndex: number | null;
+  /** `withdraw` only: the stamp the request names. */
+  requestedAtUtc: string | null;
+  body: Record<string, unknown> | null;
+}
+
+/** An answer to give instead of the default: a status with a body, or a connection that fails. */
+export type MockAnswer = { status: number; body?: unknown } | 'abort';
+
+export interface MockWishBot {
+  /** The state behind `GET`; a command changes it the way the Api would, a spec may change it too. */
+  state: Record<string, unknown>;
+  /** The stamp the default `POST …/activation` answers with and the default {@link confirm} books. */
+  stamp: string;
+  calls: MockWishBotCall[];
+  of(kind: MockWishBotCallKind): MockWishBotCall[];
+  /** Awaited before a request is answered (the call is already recorded). */
+  gate?: (call: MockWishBotCall) => Promise<void> | void;
+  /** Replaces the answer to a read; `undefined` keeps the default. */
+  onRead?: (call: MockWishBotCall, bot: MockWishBot) => MockAnswer | undefined;
+  /** Replaces the answer to a command (`activation`, `withdraw`, `deactivate`, `activate`). */
+  onCommand?: (call: MockWishBotCall, bot: MockWishBot) => MockAnswer | undefined;
+  /** The Worker confirms the open request: enabled, in bot mode, activated at the stamp. */
+  confirm(overrides?: Record<string, unknown>): void;
+}
+
+/**
+ * `GET|POST|DELETE …/wishes/bot/**` (#488): the read (`?includeOwner=true` adds the owner), the
+ * guarded `POST …/activation` (202 with the stamp), `DELETE …/request?requestedAtUtc=` (withdraw),
+ * `DELETE …/wishes/bot` (switch off) and the K4 route `POST …/bot/activate`, which the browser must
+ * never call. Register after {@link mockWishBackend}, before `page.goto`.
+ */
+export async function mockWishBot(
+  page: Page,
+  channelName: string,
+  init: Record<string, unknown> = {},
+): Promise<MockWishBot> {
+  const bot: MockWishBot = {
+    state: buildWishBotChannel(init),
+    stamp: '2026-11-29T10:00:00.123456Z',
+    calls: [],
+    of: (kind) => bot.calls.filter((call) => call.kind === kind),
+    confirm: (overrides = {}) => {
+      bot.state = {
+        ...bot.state,
+        enabled: true,
+        activationPending: false,
+        activationRequestedAtUtc: null,
+        activatedAtUtc: bot.stamp,
+        activatedByLogin: 'sensitron',
+        mode: 'bot',
+        ...overrides,
+      };
+    },
+  };
+  const prefix = `/api/channels/${channelName}/wishes/bot`;
+  let ownerReads = 0;
+  await page.route(
+    (url) => url.pathname === prefix || url.pathname.startsWith(`${prefix}/`),
+    whenHeld(async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const rest = url.pathname.slice(prefix.length).split('/').filter(Boolean);
+      const method = request.method();
+      const bodyText = request.postData();
+      let kind: MockWishBotCallKind;
+      if (rest.length === 0) {
+        kind = method === 'GET' ? 'read' : 'deactivate';
+      } else if (rest[0] === 'activation') {
+        kind = 'activation';
+      } else if (rest[0] === 'request') {
+        kind = 'withdraw';
+      } else {
+        kind = 'activate';
+      }
+      const includeOwner = kind === 'read' && url.searchParams.get('includeOwner') === 'true';
+      const call: MockWishBotCall = {
+        index: bot.calls.length,
+        kind,
+        method,
+        includeOwner,
+        ownerReadIndex: includeOwner ? ownerReads++ : null,
+        requestedAtUtc: url.searchParams.get('requestedAtUtc'),
+        body: bodyText ? (JSON.parse(bodyText) as Record<string, unknown>) : null,
+      };
+      bot.calls.push(call);
+      await bot.gate?.(call);
+
+      const answer = (given: MockAnswer) =>
+        given === 'abort'
+          ? route.abort('failed')
+          : fulfillJson(route, given.status, given.body ?? null);
+
+      if (kind === 'read') {
+        const custom = bot.onRead?.(call, bot);
+        if (custom !== undefined) {
+          return answer(custom);
+        }
+        const { ownerSevenTvUserId: _owner, ownerLookup: _lookup, ...shown } = bot.state;
+        return fulfillJson(
+          route,
+          200,
+          includeOwner ? bot.state : { ...shown, ownerSevenTvUserId: null, ownerLookup: 'skipped' },
+        );
+      }
+      const custom = bot.onCommand?.(call, bot);
+      if (custom !== undefined) {
+        return answer(custom);
+      }
+      switch (kind) {
+        case 'activation':
+          bot.state = {
+            ...bot.state,
+            activationPending: true,
+            activationRequestedAtUtc: bot.stamp,
+            activationError: null,
+          };
+          return fulfillJson(route, 202, {
+            activationPending: true,
+            activationRequestedAtUtc: bot.stamp,
+          });
+        case 'withdraw':
+          if (bot.state['activationPending'] !== true || call.requestedAtUtc !== bot.stamp) {
+            return fulfillJson(route, 409, { errorCode: 'wish_state_conflict' });
+          }
+          bot.state = { ...bot.state, activationPending: false, activationRequestedAtUtc: null };
+          return fulfillJson(route, 204, null);
+        case 'deactivate':
+          bot.state = {
+            ...bot.state,
+            enabled: false,
+            activatedAtUtc: null,
+            activatedByLogin: null,
+            suspendedReason: null,
+            mode: 'manual',
+          };
+          return fulfillJson(route, 204, null);
+        default:
+          return fulfillJson(route, 204, null);
+      }
+    }),
+  );
+  return bot;
+}
+
+/** What 7TV's editor list shows for the bot at the channel owner. */
+export type MockEditorEntry = 'absent' | 'invitation' | 'editor' | 'noPermission';
+
+/** One request {@link mockSevenTvEditor} saw. `authorization` is the header as sent, `null` if absent. */
+export interface MockSevenTvEditorRequest {
+  kind: 'editorRead' | 'mutation';
+  index: number;
+  variables: Record<string, unknown>;
+  authorization: string | null;
+}
+
+export interface MockSevenTvEditor {
+  /** The entry the next read shows; the default mutation turns it into `invitation` (PENDING). */
+  entry: MockEditorEntry;
+  requests: MockSevenTvEditorRequest[];
+  reads(): MockSevenTvEditorRequest[];
+  mutations(): MockSevenTvEditorRequest[];
+  /** The entry a read shows instead, by the zero-based number of the read; `undefined` keeps `entry`. */
+  onRead?: (index: number) => MockEditorEntry | undefined;
+  /** The answer to a mutation instead of the default success; `abort` loses the answer. */
+  onMutation?: (index: number, variables: Record<string, unknown>) => MockAnswer | undefined;
+}
+
+/**
+ * The two 7TV GQL calls of the bot activation behind `https://7tv.io/v4/gql`: the public editor read
+ * (`editorFor` of the bot) and the `userEditors.create` mutation with the manager's token. Both are
+ * told apart by their query text and recorded with their `Authorization` header. Do not combine with
+ * {@link mockSevenTvGql} or {@link mockSevenTvSetBackend}: they route the same URL. Sets no token.
+ */
+export async function mockSevenTvEditor(
+  page: Page,
+  init: { entry?: MockEditorEntry; ownerSevenTvUserId?: string } = {},
+): Promise<MockSevenTvEditor> {
+  const owner = init.ownerSevenTvUserId ?? WISH_OWNER_SEVEN_TV_USER_ID;
+  const requests: MockSevenTvEditorRequest[] = [];
+  const editor: MockSevenTvEditor = {
+    entry: init.entry ?? 'absent',
+    requests,
+    reads: () => requests.filter((r) => r.kind === 'editorRead'),
+    mutations: () => requests.filter((r) => r.kind === 'mutation'),
+  };
+  const listOf = (entry: MockEditorEntry) =>
+    entry === 'absent'
+      ? []
+      : [
+          {
+            userId: owner,
+            state: entry === 'invitation' ? 'PENDING' : 'ACCEPTED',
+            permissions: { emoteSet: { manage: entry !== 'noPermission' } },
+          },
+        ];
+  await page.route(
+    'https://7tv.io/v4/gql',
+    whenHeld(async (route) => {
+      const request = route.request();
+      const body = request.postDataJSON() as { query: string; variables: Record<string, unknown> };
+      const authorization = (await request.allHeaders())['authorization'] ?? null;
+      if (body.query.includes('editorFor')) {
+        const index = editor.reads().length;
+        requests.push({ kind: 'editorRead', index, variables: body.variables, authorization });
+        return fulfillJson(route, 200, {
+          data: {
+            users: { user: { editorFor: listOf(editor.onRead?.(index) ?? editor.entry) } },
+          },
+        });
+      }
+      const index = editor.mutations().length;
+      requests.push({ kind: 'mutation', index, variables: body.variables, authorization });
+      const custom = editor.onMutation?.(index, body.variables);
+      if (custom === 'abort') {
+        return route.abort('failed');
+      }
+      if (custom !== undefined) {
+        return fulfillJson(route, custom.status, custom.body ?? null);
+      }
+      editor.entry = 'invitation';
+      return fulfillJson(route, 200, {
+        data: {
+          userEditors: {
+            create: {
+              userId: body.variables['userId'],
+              editorId: body.variables['editorId'],
+              state: 'PENDING',
+            },
+          },
+        },
+      });
+    }),
+  );
+  return editor;
 }
