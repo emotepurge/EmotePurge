@@ -12,10 +12,13 @@ public interface IWishBotService
     Task<WishBotAdminSummary> GetAdminSummaryAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// <c>GET …/wishes/bot</c> (spec K4): the channel's bot mode as stored, the account's availability and the caller's
-    /// rights, without any 7TV call. Null when no channel has that name.
+    /// <c>GET …/wishes/bot</c> (spec K4, K5): the channel's bot mode as stored and as effective, the account's availability
+    /// and the caller's rights. Without <paramref name="includeOwner"/> there is no 7TV call at all
+    /// (<see cref="WishBotChannelDto.OwnerLookup"/> is <see cref="WishBotOwnerLookup.Skipped"/>); with it, the owner's 7TV id
+    /// is read through the cached emote-set list. Null when no channel has that name.
     /// </summary>
-    Task<WishBotChannelDto?> GetChannelAsync(string channelName, WishBotCaller caller, CancellationToken cancellationToken = default);
+    Task<WishBotChannelDto?> GetChannelAsync(
+        string channelName, WishBotCaller caller, bool includeOwner = false, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Steps (3) to (5) of the activation filter (plan 2.9, E8, E24), for a manager who is not a global admin by id (the
@@ -100,7 +103,11 @@ public enum WishBotActivationAccess
 /// <c>WishBotChannelReasons.Suspended</c>, both passed on unchanged. <see cref="CanActivate"/> mirrors the activation
 /// filter without a 7TV call: for a moderator it is known only while the caller's editor grants are cached, else null.
 /// <see cref="CanDeactivate"/> is D7. <see cref="BotSevenTvUserId"/> is the bot account's current public 7TV id (the
-/// account the owner invites as an editor), null without a row or with a switch off.
+/// account the owner invites as an editor), null without a row or with a switch off. <see cref="Mode"/> is the effective
+/// state (<c>manual</c>, <c>bot</c> or <c>fallback</c>, the same as <c>WishDto.mode</c> before its <c>fallback</c> to
+/// <c>manual</c> fold), <see cref="TwitchChannelId"/> the channel row's immutable Twitch id (null for a row without one),
+/// <see cref="OwnerSevenTvUserId"/> and <see cref="OwnerLookup"/> (one of <see cref="WishBotOwnerLookup"/>) the owner's
+/// 7TV account, resolved only on request.
 /// </summary>
 public sealed record WishBotChannelDto(
     bool Available,
@@ -115,7 +122,11 @@ public sealed record WishBotChannelDto(
     DateTime? EditorCheckedAtUtc,
     string? ActivatedByLogin,
     DateTime? ActivatedAtUtc,
-    string? BotSevenTvUserId);
+    string? BotSevenTvUserId,
+    string Mode,
+    string? TwitchChannelId,
+    string? OwnerSevenTvUserId,
+    string OwnerLookup);
 
 /// <summary>The wish numbers on the admin page (spec K4, plan 2.10).</summary>
 /// <param name="Queue">The bot's pending work.</param>

@@ -23,7 +23,8 @@ internal static class WishBotEndpoints
             WishOptions options,
             IWishBotService wishBot,
             IChannelAccessService channelAccess,
-            CancellationToken ct) =>
+            CancellationToken ct,
+            bool includeOwner = false) =>
         {
             if (!options.Enabled)
             {
@@ -38,7 +39,7 @@ internal static class WishBotEndpoints
 
             var caller = new WishBotCaller(
                 principal.TwitchUserId, channelAccess.IsGlobalAdmin(principal), channelAccess.IsGlobalAdminById(principal));
-            var state = await wishBot.GetChannelAsync(channelName, caller, ct);
+            var state = await wishBot.GetChannelAsync(channelName, caller, includeOwner, ct);
             return state is null
                 ? Results.NotFound(new { errorCode = ApiErrorCodes.ChannelNotFound })
                 : Results.Ok(state);

@@ -56,10 +56,10 @@ public class WishBotRoutesTokenBoundaryTests : IClassFixture<ApiFactory>
         _factory.WishBot.CheckActivationAccessAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(new WishBotActivationCheck(WishBotActivationAccess.Allowed, "1001"));
         _factory.WishBot.IsModeAvailableAsync(Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(true);
-        _factory.WishBot.GetChannelAsync(Arg.Any<string>(), Arg.Any<WishBotCaller>(), Arg.Any<CancellationToken>())
+        _factory.WishBot.GetChannelAsync(Arg.Any<string>(), Arg.Any<WishBotCaller>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(new WishBotChannelDto(
                 true, true, true, false, null, null, true, true, null, new DateTime(2026, 11, 25, 10, 0, 0, DateTimeKind.Utc), "someadmin",
-                new DateTime(2026, 11, 24, 10, 0, 0, DateTimeKind.Utc), "01M7XAHYKT63HSZMS71AW0C5TG"));
+                new DateTime(2026, 11, 24, 10, 0, 0, DateTimeKind.Utc), "01M7XAHYKT63HSZMS71AW0C5TG", "bot", "1001", "01OWNER", WishBotOwnerLookup.Ok));
     }
 
     public static TheoryData<WishOutcome> Outcomes => [.. Enum.GetValues<WishOutcome>()];
@@ -99,7 +99,7 @@ public class WishBotRoutesTokenBoundaryTests : IClassFixture<ApiFactory>
         using var logs = new TraceCapture();
         using var factory = Host(logs);
         var failure = new InvalidOperationException("forced failure in the service", new TimeoutException("inner failure"));
-        _factory.WishBot.GetChannelAsync(Arg.Any<string>(), Arg.Any<WishBotCaller>(), Arg.Any<CancellationToken>()).Returns<Task<WishBotChannelDto?>>(_ => throw failure);
+        _factory.WishBot.GetChannelAsync(Arg.Any<string>(), Arg.Any<WishBotCaller>(), Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns<Task<WishBotChannelDto?>>(_ => throw failure);
         _factory.WishBot.ActivateAsync(Arg.Any<string>(), Arg.Any<AuditActor>(), Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns<Task<WishCommandResult>>(_ => throw failure);
         _factory.WishBot.DeactivateAsync(Arg.Any<string>(), Arg.Any<AuditActor>(), Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns<Task<WishCommandResult>>(_ => throw failure);
         _factory.WishBot.IsModeAvailableAsync(Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns<Task<bool>>(_ => throw failure);

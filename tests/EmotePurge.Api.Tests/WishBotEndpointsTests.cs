@@ -221,10 +221,10 @@ public class WishBotEndpointsTests : IClassFixture<ApiFactory>
     public async Task Get_AnswersTheSpecShape_AndHandsTheCallersFlagsOn()
     {
         _factory.ChannelAccess.IsGlobalAdmin(Arg.Any<TwitchPrincipalInfo>()).Returns(true);
-        _factory.WishBot.GetChannelAsync(Arg.Any<string>(), Arg.Any<WishBotCaller>(), Arg.Any<CancellationToken>())
+        _factory.WishBot.GetChannelAsync(Arg.Any<string>(), Arg.Any<WishBotCaller>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(new WishBotChannelDto(
                 true, true, false, true, new DateTime(2026, 11, 25, 10, 0, 0, DateTimeKind.Utc), WishBotChannelReasons.InvitationNotAccepted,
-                null, true, WishBotChannelReasons.InvitationPending, null, null, null, "01BOT"));
+                null, true, WishBotChannelReasons.InvitationPending, null, null, null, "01BOT", "fallback", "1001", null, WishBotOwnerLookup.Skipped));
 
         var response = await SendAsync(_factory, "GET", BotPath);
 
@@ -232,18 +232,42 @@ public class WishBotEndpointsTests : IClassFixture<ApiFactory>
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal(
             ["activatedAtUtc", "activatedByLogin", "activationError", "activationPending", "activationRequestedAtUtc", "available",
-                "botSevenTvUserId", "canActivate", "canDeactivate", "editorCheckedAtUtc", "enabled", "listed", "suspendedReason"],
+                "botSevenTvUserId", "canActivate", "canDeactivate", "editorCheckedAtUtc", "enabled", "listed", "mode", "ownerLookup",
+                "ownerSevenTvUserId", "suspendedReason", "twitchChannelId"],
             json.RootElement.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         Assert.Equal("invitation_not_accepted", json.RootElement.GetProperty("activationError").GetString());
         Assert.Equal("invitation_pending", json.RootElement.GetProperty("suspendedReason").GetString());
         Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("canActivate").ValueKind);
-        await _factory.WishBot.Received(1).GetChannelAsync(Channel, new WishBotCaller(Manager, true, false), Arg.Any<CancellationToken>());
+        await _factory.WishBot.Received(1).GetChannelAsync(Channel, new WishBotCaller(Manager, true, false), false, Arg.Any<CancellationToken>());
+    }
+
+    // The wire form of includeOwner: absent is false (no 7TV call), true is handed on, case-insensitive like every bool.
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("?includeOwner=true", true)]
+    [InlineData("?includeOwner=false", false)]
+    public async Task Get_IncludeOwner_ReachesTheServiceAsTheQueryParameter(string query, bool expected)
+    {
+        _factory.ChannelAccess.IsGlobalAdmin(Arg.Any<TwitchPrincipalInfo>()).Returns(true);
+        _factory.WishBot.GetChannelAsync(Arg.Any<string>(), Arg.Any<WishBotCaller>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(new WishBotChannelDto(
+                true, true, true, false, null, null, true, true, null, null, null, null, "01BOT",
+                "bot", "1001", expected ? "01OWNER" : null, expected ? WishBotOwnerLookup.Ok : WishBotOwnerLookup.Skipped));
+
+        var response = await SendAsync(_factory, "GET", BotPath + query);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("bot", json.RootElement.GetProperty("mode").GetString());
+        Assert.Equal("1001", json.RootElement.GetProperty("twitchChannelId").GetString());
+        Assert.Equal(expected ? "ok" : "skipped", json.RootElement.GetProperty("ownerLookup").GetString());
+        await _factory.WishBot.Received(1).GetChannelAsync(Channel, Arg.Any<WishBotCaller>(), expected, Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task Get_AnUnknownChannel_Answers404ChannelNotFound()
     {
-        _factory.WishBot.GetChannelAsync(Arg.Any<string>(), Arg.Any<WishBotCaller>(), Arg.Any<CancellationToken>())
+        _factory.WishBot.GetChannelAsync(Arg.Any<string>(), Arg.Any<WishBotCaller>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns((WishBotChannelDto?)null);
 
         var response = await SendAsync(_factory, "GET", BotPath);

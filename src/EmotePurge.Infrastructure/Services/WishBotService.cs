@@ -22,6 +22,8 @@ namespace EmotePurge.Infrastructure.Services;
 public sealed class WishBotService(
     AppDbContext db,
     IWishBotAvailability availability,
+    IWishBotChannelStateReader channelStates,
+    ISevenTvEmoteSetListService emoteSetLists,
     WishOptions wishOptions,
     ISevenTvEditorService editorService,
     IModRoleCache roleCache,
@@ -58,7 +60,7 @@ public sealed class WishBotService(
     }
 
     public async Task<WishBotChannelDto?> GetChannelAsync(
-        string channelName, WishBotCaller caller, CancellationToken cancellationToken = default)
+        string channelName, WishBotCaller caller, bool includeOwner = false, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(channelName);
         ArgumentNullException.ThrowIfNull(caller);
@@ -73,6 +75,10 @@ public sealed class WishBotService(
         var account = await availability.GetStateAsync(cancellationToken);
         var listed = _pilotList.Covers(channel.TwitchChannelId);
         var stored = row is null ? WishService.EffectiveSettings.Defaults : WishService.ToSettings(row);
+        var mode = await channelStates.ReadAsync(row, channel.TwitchChannelId, cancellationToken);
+        var (ownerLookup, ownerId) = includeOwner
+            ? await LookUpOwnerAsync(channel.TwitchChannelId, cancellationToken)
+            : (WishBotOwnerLookup.Skipped, null);
 
         return new WishBotChannelDto(
             Available: account.IsAvailable,
@@ -87,7 +93,16 @@ public sealed class WishBotService(
             EditorCheckedAtUtc: row?.BotEditorCheckedAtUtc,
             ActivatedByLogin: row?.BotModeActivatedByLogin,
             ActivatedAtUtc: row?.BotModeActivatedAtUtc,
-            BotSevenTvUserId: account.BotSevenTvUserId);
+            BotSevenTvUserId: account.BotSevenTvUserId,
+            Mode: mode switch
+            {
+                WishBotChannelMode.Bot => "bot",
+                WishBotChannelMode.Fallback => "fallback",
+                _ => "manual",
+            },
+            TwitchChannelId: channel.TwitchChannelId,
+            OwnerSevenTvUserId: ownerId,
+            OwnerLookup: ownerLookup);
     }
 
     public async Task<WishBotActivationCheck> CheckActivationAccessAsync(
@@ -385,6 +400,24 @@ public sealed class WishBotService(
         row.BotActivationRequestedByTwitchUserId = actor.TwitchUserId;
         row.BotActivationRequestedByLogin = actor.Login;
         row.BotConsentSevenTvUserId = botId;
+    }
+
+    // The channel's 7TV owner by Twitch id (cached 60 s, breaker and budget of the list service). Never guesses: an answer
+    // without the account id is unavailable, not none.
+    private async Task<(string Lookup, string? OwnerId)> LookUpOwnerAsync(string? twitchChannelId, CancellationToken cancellationToken)
+    {
+        if (twitchChannelId is null)
+        {
+            return (WishBotOwnerLookup.None, null);
+        }
+
+        var result = await emoteSetLists.ListByTwitchIdAsync(twitchChannelId, cancellationToken);
+        return result.Status switch
+        {
+            EmoteSetListStatus.Ok when result.List?.SevenTvUserId is { Length: > 0 } id => (WishBotOwnerLookup.Ok, id),
+            EmoteSetListStatus.NoSevenTvAccount => (WishBotOwnerLookup.None, null),
+            _ => (WishBotOwnerLookup.Unavailable, null),
+        };
     }
 
     private async Task<ChannelRef?> FindChannelAsync(string channelName, CancellationToken cancellationToken)

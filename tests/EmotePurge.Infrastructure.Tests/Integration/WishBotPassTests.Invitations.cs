@@ -1004,9 +1004,12 @@ public partial class WishBotPassTests
     private WishBotService BotService(AppDbContext db)
     {
         var wishOptions = new WishOptions { Enabled = true, PilotChannelIds = "*" };
+        var availability = new WishBotAvailability(wishOptions, new BotAccountAvailability(db, new BotAccountOptions { Enabled = true }, _clock));
         return new WishBotService(
             db,
-            new WishBotAvailability(wishOptions, new BotAccountAvailability(db, new BotAccountOptions { Enabled = true }, _clock)),
+            availability,
+            new WishBotChannelStateReader(availability, wishOptions, Substitute.For<IGlobalAdminAllowlist>(), _clock),
+            Substitute.For<ISevenTvEmoteSetListService>(),
             wishOptions,
             Substitute.For<ISevenTvEditorService>(),
             Substitute.For<IModRoleCache>(),
