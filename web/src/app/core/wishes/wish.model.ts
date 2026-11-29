@@ -46,7 +46,7 @@ export type WishSource = 'irc' | 'manual' | 'adopted' | (string & {});
 
 export type WishLinkOrigin = 'auto' | 'adopted' | 'bot' | (string & {});
 
-export type WishMode = 'manual' | 'bot' | (string & {});
+export type WishMode = 'manual' | 'bot' | 'fallback' | (string & {});
 
 /** How the redeemed text was read (K6): a 7TV link, a bare name, or nothing usable. */
 export type WishMatchKind = 'link' | 'name' | 'none' | (string & {});
@@ -321,4 +321,93 @@ export interface UpdateWishRewardBody {
   label?: string;
   defaultDurationDays?: number;
   isActive?: boolean;
+}
+
+/**
+ * Mirrors of `WishStatusReason.Presented`, `.Failed`, `.PendingHints` and `WishBotChannelReasons`
+ * (`EmotePurge.Core/Entities/WishStatus.cs`). The C# to TypeScript step is discipline; the specs hold
+ * TypeScript against the locale files.
+ */
+export const WISH_PRESENTED_REASONS = [
+  'expired',
+  'protected',
+  'coverage_gap',
+  'not_bot_owned',
+  'ownership_lost',
+  'unconfirmed',
+  'bot_unavailable',
+  'unconfirmed_start',
+  'already_in_set',
+  'repair_review',
+] as const;
+
+export const WISH_FAILED_REASONS = [
+  'alias_conflict',
+  'set_full',
+  'emote_gone',
+  'not_editor',
+  'unknown',
+] as const;
+
+export const WISH_PENDING_HINTS = [
+  'ambiguous_match',
+  'already_in_set',
+  'already_running',
+  'unparsed',
+] as const;
+
+export const WISH_BOT_SUSPENDED_REASONS = [
+  'not_editor',
+  'not_listed',
+  'invitation_pending',
+  'bot_account_changed',
+] as const;
+
+export const WISH_BOT_ACTIVATION_ERRORS = [
+  'not_editor',
+  'invitation_not_accepted',
+  'bot_account_changed',
+  'invitation_accept_unresolved',
+  'invitation_accepted_after_abort',
+] as const;
+
+export type WishBotSuspendedReason = (typeof WISH_BOT_SUSPENDED_REASONS)[number] | (string & {});
+export type WishBotActivationError = (typeof WISH_BOT_ACTIVATION_ERRORS)[number] | (string & {});
+
+/** `WishBotOwnerLookup`: `skipped` = not asked, `none` = no 7TV account, `unavailable` = 7TV could not say. */
+export type WishBotOwnerLookup = 'skipped' | 'ok' | 'none' | 'unavailable' | (string & {});
+
+/** `GET …/wishes/bot` (`WishBotChannelDto`); timestamps are the DTO strings, passed on unchanged. */
+export interface WishBotChannel {
+  available: boolean;
+  listed: boolean;
+  /** The stored activation; `mode` says whether the bot writes right now. */
+  enabled: boolean;
+  activationPending: boolean;
+  activationRequestedAtUtc: string | null;
+  activationError: WishBotActivationError | null;
+  canActivate: boolean | null;
+  canDeactivate: boolean;
+  suspendedReason: WishBotSuspendedReason | null;
+  editorCheckedAtUtc: string | null;
+  activatedByLogin: string | null;
+  activatedAtUtc: string | null;
+  botSevenTvUserId: string | null;
+  mode: WishMode;
+  twitchChannelId: string | null;
+  /** Only with `includeOwner`; otherwise `null` and `ownerLookup` is `skipped`. */
+  ownerSevenTvUserId: string | null;
+  ownerLookup: WishBotOwnerLookup;
+}
+
+/** The identities the browser acted on, both required by `POST …/wishes/bot/activation`. */
+export interface WishBotActivationExpectation {
+  expectedBotSevenTvUserId: string;
+  expectedTwitchChannelId: string;
+}
+
+/** The 202 of `POST …/wishes/bot/activation`; the stamp is what the browser watches and may withdraw. */
+export interface WishBotActivationAccepted {
+  activationPending: boolean;
+  activationRequestedAtUtc: string;
 }
