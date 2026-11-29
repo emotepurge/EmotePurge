@@ -30,7 +30,13 @@ import {
   WishRemovalTracker,
 } from '../../core/wishes/wish-removal-tracker';
 import { WishRemovalProgress } from '../../core/wishes/wish-removal';
-import type { Wish, WishDetail, WishListView, WishUsage } from '../../core/wishes/wish.model';
+import type {
+  Wish,
+  WishBotChannel,
+  WishDetail,
+  WishListView,
+  WishUsage,
+} from '../../core/wishes/wish.model';
 import { WishService } from '../../core/wishes/wish.service';
 import { WishSummaryService } from '../../core/wishes/wish-summary.service';
 import { DeleteProgressSection } from '../../shared/seven-tv/delete-progress-section';
@@ -205,6 +211,7 @@ describe('ChannelWishesPage', () => {
   let reportRetries: { channel: string; id: number }[];
   let prunedRemovals: { channel: string; ids: number[] }[];
   let summaryRefresh: ReturnType<typeof vi.fn>;
+  let botReads: { channel: string; answer: Subject<WishBotChannel> }[];
   const fixtures: ComponentFixture<ChannelWishesPage>[] = [];
 
   beforeEach(() => {
@@ -212,6 +219,7 @@ describe('ChannelWishesPage', () => {
     summaryRefresh = vi.fn();
     FakeEventSource.instances = [];
     listCalls = [];
+    botReads = [];
     getCalls = [];
     actions = [];
     deletes = [];
@@ -276,6 +284,13 @@ describe('ChannelWishesPage', () => {
             close: action('close'),
             reject: action('reject'),
             unlink: action('unlink'),
+            recheck: action('recheck'),
+            requestBotRemoval: action('botRemove'),
+            getBot: vi.fn((channel: string) => {
+              const answer = new Subject<WishBotChannel>();
+              botReads.push({ channel, answer });
+              return answer;
+            }),
             deleteWish: vi.fn((channel: string, id: number, endedAtUtc: string) => {
               const answer = new Subject<void>();
               deletes.push({ channel, id, endedAtUtc, answer });
@@ -1772,6 +1787,199 @@ describe('ChannelWishesPage', () => {
       buttonIn(section(fixture, 'running'), de.wishes.actions.unlink).click();
       close(dialogs[1], true);
       expect(actions).toEqual([expect.objectContaining({ name: 'unlink', id: 4 })]);
+    });
+  });
+
+  describe('the bot on the page (K5, plan 2.8)', () => {
+    function botState(overrides: Partial<WishBotChannel> = {}): WishBotChannel {
+      return {
+        available: true,
+        listed: true,
+        enabled: true,
+        activationPending: false,
+        activationRequestedAtUtc: null,
+        activationError: null,
+        canActivate: null,
+        canDeactivate: true,
+        suspendedReason: null,
+        editorCheckedAtUtc: null,
+        activatedByLogin: 'mod',
+        activatedAtUtc: '2026-11-20T10:00:00Z',
+        botSevenTvUserId: 'bot',
+        mode: 'bot',
+        twitchChannelId: '1',
+        ownerSevenTvUserId: null,
+        ownerLookup: 'skipped',
+        ...overrides,
+      };
+    }
+
+    function answerBot(fixture: ComponentFixture<ChannelWishesPage>, state: WishBotChannel): void {
+      botReads[botReads.length - 1].answer.next(state);
+      botReads[botReads.length - 1].answer.complete();
+      fixture.detectChanges();
+    }
+
+    function presentedByBot(id: number, overrides: Partial<Wish> = {}): Wish {
+      return wish(id, {
+        status: 'presented',
+        statusReason: 'protected',
+        botOwned: true,
+        mode: 'bot',
+        ...overrides,
+      });
+    }
+
+    function openCall(index: number): { data: Record<string, unknown> } {
+      const [, config] = openDialog.mock.calls[index] as [
+        unknown,
+        { data: Record<string, unknown> },
+      ];
+      return { data: config.data };
+    }
+
+    const fallbackHint = (fixture: ComponentFixture<ChannelWishesPage>): boolean =>
+      (fixture.nativeElement.textContent as string).includes(de.wishes.bot.fallback.hint);
+
+    it('has the bot removal only after a confirmation, then sends it and reloads', () => {
+      const fixture = create();
+      settle(fixture, [presentedByBot(1)]);
+
+      buttonIn(section(fixture, 'open'), de.wishes.actions.botRemove).click();
+      expect(openCall(0).data['message']).toContain('alias1');
+      expect(actions).toEqual([]);
+
+      close(dialogs[0], false);
+      expect(actions).toEqual([]);
+
+      buttonIn(section(fixture, 'open'), de.wishes.actions.botRemove).click();
+      close(dialogs[1], true);
+      expect(actions).toEqual([expect.objectContaining({ name: 'botRemove', id: 1 })]);
+      actions[0].answer.next(presentedByBot(1, { removalQueuedAtUtc: '2026-11-29T10:00:00Z' }));
+      expect(calls('open')).toHaveLength(2);
+    });
+
+    it('sends the bot recheck at once, without a confirmation', () => {
+      const fixture = create();
+      settle(fixture, [wish(2, { status: 'presented', statusReason: 'unconfirmed', mode: 'bot' })]);
+
+      buttonIn(section(fixture, 'open'), de.wishes.actions.recheck).click();
+
+      expect(dialogs).toHaveLength(0);
+      expect(actions).toEqual([expect.objectContaining({ name: 'recheck', id: 2 })]);
+    });
+
+    it.each([
+      ['wish_not_bot_owned', de.errors.api.wish_not_bot_owned],
+      ['wish_bot_unavailable', de.errors.api.wish_bot_unavailable],
+    ])('shows the answer 409 %s as a message at the list', (code, text) => {
+      const fixture = create();
+      settle(fixture, [presentedByBot(1)]);
+      buttonIn(section(fixture, 'open'), de.wishes.actions.botRemove).click();
+      close(dialogs[0], true);
+
+      actions[0].answer.error(new HttpErrorResponse({ status: 409, error: { errorCode: code } }));
+      fixture.detectChanges();
+
+      expect(alerts(fixture, 'open')).toEqual([text]);
+    });
+
+    it('reloads after 409 wish_not_bot_owned, because the row showed a state the server no longer has', () => {
+      const fixture = create();
+      settle(fixture, [presentedByBot(1)]);
+      buttonIn(section(fixture, 'open'), de.wishes.actions.botRemove).click();
+      close(dialogs[0], true);
+
+      actions[0].answer.error(
+        new HttpErrorResponse({ status: 409, error: { errorCode: 'wish_not_bot_owned' } }),
+      );
+
+      expect(calls('open')).toHaveLength(2);
+    });
+
+    it('shows the fallback hint exactly in the fallback, once for the page, also without wishes', () => {
+      const fixture = create();
+      settle(fixture);
+      expect(fallbackHint(fixture)).toBe(false);
+
+      answerBot(fixture, botState({ mode: 'fallback', suspendedReason: 'not_editor' }));
+
+      expect(fallbackHint(fixture)).toBe(true);
+      expect(fixture.nativeElement.textContent).toContain(de.wishes.bot.suspended.not_editor);
+      expect(
+        (fixture.nativeElement.textContent as string).split(de.wishes.bot.fallback.hint),
+      ).toHaveLength(2);
+    });
+
+    it.each(['bot', 'manual'])('shows no fallback hint in mode %s', (mode) => {
+      const fixture = create();
+      settle(fixture, [wish(1)]);
+
+      answerBot(fixture, botState({ mode }));
+
+      expect(fallbackHint(fixture)).toBe(false);
+    });
+
+    it('shows neither hint nor error when the read fails', () => {
+      const fixture = create();
+      settle(fixture);
+
+      botReads[0].answer.error(new HttpErrorResponse({ status: 500 }));
+      fixture.detectChanges();
+
+      expect(fallbackHint(fixture)).toBe(false);
+      expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it('reloads open, running and the summary exactly once when the mode changes without wish.changed, and then offers the manual add', () => {
+      const fixture = create();
+      const approved = wish(1, {
+        status: 'approved',
+        mode: 'bot',
+        botOwned: false,
+        slotId: null,
+        slotAddedAtUtc: null,
+        expiresAtUtc: null,
+      });
+      settle(fixture, [approved]);
+      answerBot(fixture, botState({ mode: 'bot' }));
+      expect(rowIds(fixture, 'open')).toEqual([1]);
+      expect(
+        (section(fixture, 'open').textContent as string).includes(de.wishes.bot.row.approved),
+      ).toBe(true);
+      expect(() => buttonIn(section(fixture, 'open'), de.wishes.actions.add7tv)).toThrow();
+      const before = {
+        open: calls('open').length,
+        running: calls('running').length,
+        summary: summaryRefresh.mock.calls.length,
+      };
+
+      // The kill switch: no wish.changed, the next idle read shows the fallback.
+      vi.advanceTimersByTime(60_000);
+      answerBot(fixture, botState({ mode: 'fallback', suspendedReason: 'not_editor' }));
+
+      expect(fallbackHint(fixture)).toBe(true);
+      expect(calls('open')).toHaveLength(before.open + 1);
+      expect(calls('running')).toHaveLength(before.running + 1);
+      expect(summaryRefresh.mock.calls.length).toBe(before.summary + 1);
+
+      // The reload brings the row in its own mode: the server now says 'manual'.
+      last('open').answer.next(page([{ ...approved, mode: 'manual' }]));
+      last('running').answer.next(page([]));
+      fixture.detectChanges();
+      expect(buttonIn(section(fixture, 'open'), de.wishes.actions.add7tv)).toBeDefined();
+    });
+
+    it('does not reload for a read that leaves the mode as it was', () => {
+      const fixture = create();
+      settle(fixture);
+      answerBot(fixture, botState({ mode: 'bot' }));
+      const open = calls('open').length;
+
+      vi.advanceTimersByTime(60_000);
+      answerBot(fixture, botState({ mode: 'bot' }));
+
+      expect(calls('open')).toHaveLength(open);
     });
   });
 
