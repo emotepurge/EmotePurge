@@ -29,6 +29,7 @@ import { WishService } from '../../core/wishes/wish.service';
 import { Button } from '../../shared/ui/button';
 import { NoticeBanner } from '../../shared/ui/notice-banner';
 import { SkeletonRows } from '../../shared/ui/skeleton-rows';
+import { WishBotSection } from './wish-bot-section';
 import { WishRewardsSection } from './wish-rewards-section';
 
 /** UI-Designsprache §4.5: an acknowledgement fades after this long. */
@@ -72,7 +73,7 @@ type LoadMode = 'initial' | 'quiet' | 'discard';
  */
 @Component({
   selector: 'app-wish-settings-section',
-  imports: [Button, NoticeBanner, SkeletonRows, TranslocoPipe, WishRewardsSection],
+  imports: [Button, NoticeBanner, SkeletonRows, TranslocoPipe, WishBotSection, WishRewardsSection],
   host: { class: 'flex flex-col gap-4' },
   template: `
     <section class="flex flex-col gap-4" aria-labelledby="wish-settings-heading">
@@ -217,6 +218,13 @@ type LoadMode = 'initial' | 'quiet' | 'discard';
           }
         }
 
+        <!-- A sub-block like the rewards below: no rule above it, an h4 in the label type. -->
+        <app-wish-bot-section
+          class="mt-2"
+          [channelName]="channelName()"
+          [botModeAvailable]="botModeAvailable()"
+        />
+
         @if (captureEnabled()) {
           <!-- A sub-block of this section, not a section of its own: no rule above it (the page
                draws one per section), a small step of extra space and an h4 in the label type. -->
@@ -243,6 +251,8 @@ export class WishSettingsSection {
   readonly channelName = input.required<string>();
   /** The chat capture is on (`wishCaptureEnabled`, K6): the open-wish expiry and the rewards show. */
   readonly captureEnabled = input(false);
+  /** `wishBotModeAvailable` of `/permissions`: the operator has a bot and this channel may use it. */
+  readonly botModeAvailable = input(false);
 
   private readonly wishService = inject(WishService);
   private readonly destroyRef = inject(DestroyRef);

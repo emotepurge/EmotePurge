@@ -3442,7 +3442,50 @@
           }
         }
       },
-      "reload": "Bitte lade die Seite neu."
+      "reload": "Bitte lade die Seite neu.",
+      "title": "Bot-Modus",
+      "intro": "Im Bot-Modus trägt der Wunsch-Bot Wunsch-Emotes selbst ins Set ein und nimmt sie wieder heraus.",
+      "state": {
+        "off": "Der Bot-Modus ist aus. Wünsche werden von Hand erledigt.",
+        "pending": "Bestätigung steht aus.",
+        "pendingSince": "Die Anfrage ist seit {{since}} offen.",
+        "active": "Der Bot-Modus ist aktiv.",
+        "activeSince": "Aktiv seit {{since}}.",
+        "fallback": "Der Bot schreibt gerade nicht. Bis dahin werden Wünsche von Hand erledigt.",
+        "restricted": "Den Bot-Modus abschalten dürfen nur der Broadcaster, wer ihn aktiviert hat, und Admins."
+      },
+      "unavailable": "Der Bot-Modus ist derzeit nicht verfügbar.",
+      "cannotActivate": "Du darfst den Bot-Modus in diesem Kanal nicht aktivieren.",
+      "activatedBy": "Aktiviert von {{login}}.",
+      "activate": "Bot-Modus aktivieren",
+      "deactivate": "Abschalten",
+      "withdraw": "Anfrage zurückziehen",
+      "recheck": "Erneut prüfen",
+      "saved": {
+        "withdrawn": "Die Anfrage wurde zurückgezogen.",
+        "alreadyActive": "Der Bot-Modus wurde inzwischen bestätigt.",
+        "conflict": "Die Anfrage wurde inzwischen erneuert.",
+        "deactivated": "Der Bot-Modus wurde abgeschaltet."
+      },
+      "suspended": {
+        "none": "Der Bot ist gerade nicht verfügbar, oder sein Editor-Status wird geprüft.",
+        "not_editor": "Der Bot ist in 7TV nicht mehr Editor des Kanals.",
+        "not_listed": "Der Kanal ist für den Bot nicht freigegeben.",
+        "invitation_pending": "Der Bot hat die Einladung noch nicht angenommen.",
+        "bot_account_changed": "Das Bot-Konto hat gewechselt.",
+        "other": "Der Bot schreibt gerade nicht."
+      },
+      "activationError": {
+        "not_editor": "Die letzte Aktivierung ist gescheitert: Der Bot war in 7TV nicht Editor des Kanals.",
+        "invitation_not_accepted": "Die letzte Aktivierung ist gescheitert: Der Bot hat die Einladung nicht angenommen.",
+        "bot_account_changed": "Die letzte Aktivierung ist gescheitert: Das Bot-Konto hat gewechselt.",
+        "invitation_accept_unresolved": "Die letzte Aktivierung blieb offen: Es ist unklar, ob der Bot die Einladung angenommen hat.",
+        "invitation_accepted_after_abort": "Der Bot hat die Einladung angenommen, nachdem die Aktivierung zurückgezogen war. Trage den Bot in 7TV als Editor aus, falls du ihn nicht willst.",
+        "other": "Die letzte Aktivierung wurde nicht abgeschlossen."
+      },
+      "deactivateConfirm": {
+        "message": "Bot-Modus abschalten?\n\nLaufende Wünsche werden zu Erinnerungen; der Bot entfernt nichts mehr.\n\nDer Bot bleibt in 7TV Editor, bis du ihn dort austrägst."
+      }
     },
     "add": {
       "starting": "Hinzufügen wird vorbereitet …",

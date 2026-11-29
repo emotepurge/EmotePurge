@@ -3442,7 +3442,50 @@
           }
         }
       },
-      "reload": "Please reload the page."
+      "reload": "Please reload the page.",
+      "title": "Bot mode",
+      "intro": "In bot mode the wish bot adds wish emotes to the set itself and takes them out again.",
+      "state": {
+        "off": "Bot mode is off. Wishes are handled by hand.",
+        "pending": "Confirmation pending.",
+        "pendingSince": "The request has been open since {{since}}.",
+        "active": "Bot mode is active.",
+        "activeSince": "Active since {{since}}.",
+        "fallback": "The bot is not writing right now. Until then wishes are handled by hand.",
+        "restricted": "Only the broadcaster, whoever activated the bot, and admins can switch bot mode off."
+      },
+      "unavailable": "Bot mode is currently not available.",
+      "cannotActivate": "You may not activate bot mode in this channel.",
+      "activatedBy": "Activated by {{login}}.",
+      "activate": "Activate bot mode",
+      "deactivate": "Switch off",
+      "withdraw": "Withdraw request",
+      "recheck": "Check again",
+      "saved": {
+        "withdrawn": "The request was withdrawn.",
+        "alreadyActive": "Bot mode has been confirmed in the meantime.",
+        "conflict": "The request has been renewed in the meantime.",
+        "deactivated": "Bot mode was switched off."
+      },
+      "suspended": {
+        "none": "The bot is not available right now, or its editor status is being checked.",
+        "not_editor": "The bot is no longer an editor of the channel in 7TV.",
+        "not_listed": "The channel is not released for the bot.",
+        "invitation_pending": "The bot has not accepted the invitation yet.",
+        "bot_account_changed": "The bot account has changed.",
+        "other": "The bot is not writing right now."
+      },
+      "activationError": {
+        "not_editor": "The last activation failed: the bot was not an editor of the channel in 7TV.",
+        "invitation_not_accepted": "The last activation failed: the bot did not accept the invitation.",
+        "bot_account_changed": "The last activation failed: the bot account changed.",
+        "invitation_accept_unresolved": "The last activation ended unresolved: it is unclear whether the bot accepted the invitation.",
+        "invitation_accepted_after_abort": "The bot accepted the invitation after the activation had been withdrawn. Remove the bot as an editor in 7TV if you do not want it.",
+        "other": "The last activation did not complete."
+      },
+      "deactivateConfirm": {
+        "message": "Switch bot mode off?\n\nRunning wishes become reminders; the bot removes nothing anymore.\n\nThe bot stays an editor in 7TV until you remove it there."
+      }
     },
     "add": {
       "starting": "Preparing to add …",
