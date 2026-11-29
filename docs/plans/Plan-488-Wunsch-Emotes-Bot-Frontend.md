@@ -1145,8 +1145,9 @@ Nach dem Durchgang: Protokoll schreiben; die Antwortformen und das Ergebnis zu P
 ## 9. Betreiberfragen
 
 Entschieden: BE1 bis BE6 (Tabelle „Revision 1“). B1 und B3 aus Revision 0 sind durch BE2 ersetzt, B2 ist BE5.
+**N1 bis N5 am 2026-11-29 vom Betreiber wie voreingestellt entschieden** (Spalte „Voreinstellung“ unten gilt). Offen bleibt nur B4, im Live-Durchgang.
 
-Offen:
+Stand vor der Entscheidung:
 
 | # | Frage | Voreinstellung des Plans |
 |---|---|---|
