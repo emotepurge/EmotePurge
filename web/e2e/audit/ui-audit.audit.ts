@@ -48,6 +48,7 @@ import {
   mockUsageDaily,
   mockUsageTotals,
   mockWishBackend,
+  mockWishBot,
   mockWishMine,
   mockWishSummary,
   mockWorkerHealth,
@@ -993,6 +994,61 @@ const SCENARIOS: Scenario[] = [
         sets: [{ id: 'set-active', name: 'Normal' }],
       });
       await mockWishBackend(page, 'sensitron', { settings: { botModeEnabled: true } });
+    },
+  },
+  {
+    // The bot block of the settings tab, three states (#488, K5): activation offered, a request
+    // still pending, and bot mode on with its switch-off. The dialog's consent step follows below.
+    slug: 'channel-settings-bot-offered',
+    path: '/channels/sensitron/settings',
+    setup: async (page) => {
+      await authedShell(page);
+      await channelWorkspace(page, { wishesEnabled: true, wishBotModeAvailable: true });
+      await mockWishBackend(page, 'sensitron');
+      await mockWishBot(page, 'sensitron');
+    },
+  },
+  {
+    slug: 'channel-settings-bot-pending',
+    path: '/channels/sensitron/settings',
+    setup: async (page) => {
+      await authedShell(page);
+      await channelWorkspace(page, { wishesEnabled: true, wishBotModeAvailable: true });
+      await mockWishBackend(page, 'sensitron');
+      await mockWishBot(page, 'sensitron', {
+        activationPending: true,
+        activationRequestedAtUtc: '2026-11-29T10:00:00.123456Z',
+      });
+    },
+  },
+  {
+    slug: 'channel-settings-bot-active',
+    path: '/channels/sensitron/settings',
+    setup: async (page) => {
+      await authedShell(page);
+      await channelWorkspace(page, { wishesEnabled: true, wishBotModeAvailable: true });
+      await mockWishBackend(page, 'sensitron', { settings: { botModeEnabled: true } });
+      await mockWishBot(page, 'sensitron', {
+        enabled: true,
+        mode: 'bot',
+        activatedByLogin: 'sensitron',
+        activatedAtUtc: '2026-11-29T10:00:00.123456Z',
+      });
+    },
+  },
+  {
+    // The activation dialog at its consent step: the three statements, the box, the buttons.
+    slug: 'wish-bot-activate-dialog',
+    path: '/channels/sensitron/settings',
+    setup: async (page) => {
+      await authedShell(page);
+      await channelWorkspace(page, { wishesEnabled: true, wishBotModeAvailable: true });
+      await mockWishBackend(page, 'sensitron');
+      await mockWishBot(page, 'sensitron');
+    },
+    afterLoad: async (page) => {
+      await page.getByRole('button', { name: /Bot-Modus aktivieren|Activate bot mode/ }).click();
+      await page.getByRole('dialog').waitFor();
     },
   },
   {
