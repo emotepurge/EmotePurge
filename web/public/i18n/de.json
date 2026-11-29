@@ -3320,7 +3320,7 @@
         "statement": {
           "removes": "Der Bot entfernt Wunsch-Emotes bei Ablauf selbst aus dem Set.",
           "mods": "Alle Twitch-Mods des Kanals dürfen Wünsche freigeben und ihre Laufzeit setzen, auch ohne eigene 7TV-Rechte.",
-          "off": "Abschalten kannst du den Bot-Modus hier. Trägst du den Bot in 7TV als Editor aus, hört er ebenfalls auf zu schreiben: Ab seinem nächsten Versuch fällt der Kanal in den manuellen Ablauf zurück, bis du hier abschaltest oder den Bot wieder einträgst. Die Kanal-Vorgaben (Standardlaufzeit, Vorlauf der Probezeit, Schutzschwelle) und das Abschalten bleiben dir, dem Broadcaster und dem Betreiber vorbehalten."
+          "off": "Abschalten kannst du den Bot-Modus hier. Trägst du den Bot in 7TV als Editor aus, hört er ebenfalls auf zu schreiben: Ab seinem nächsten Versuch fällt der Kanal in den manuellen Ablauf zurück, bis du hier abschaltest oder den Bot wieder einträgst. Die Kanal-Vorgaben (Standardlaufzeit, Vorlauf der Probezeit) und das Abschalten bleiben dir, dem Broadcaster und dem Betreiber vorbehalten."
         },
         "consent": {
           "label": "Ich habe die drei Punkte gelesen und will den Bot-Modus für diesen Kanal aktivieren.",

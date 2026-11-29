@@ -423,6 +423,11 @@ export class WishBotActivateDialog {
     });
   }
 
+  /** Whether the activation was confirmed; the opener's answer for every way of closing. */
+  isConfirmed(): boolean {
+    return this.flow.confirmed();
+  }
+
   protected actionLabel(action: WishBotActivationAction): string {
     return ACTION_LABELS[action];
   }
@@ -506,15 +511,18 @@ export class WishBotActivateDialog {
 }
 
 /**
- * Opens the dialog; the answer is `true` only when the activation was confirmed, `false` for every
- * other way out (Escape and the backdrop included). The section reads the channel again after any
- * close, whatever this says.
+ * Opens the dialog; the answer is `true` once the flow reached `confirmed`, however the dialog is
+ * closed (button, Escape, backdrop), and `false` for every other way out. The section reads the
+ * channel again after any close, whatever this says.
  */
 export function openWishBotActivateDialog(
   dialog: Dialog,
   data: WishBotActivateDialogData,
 ): Observable<boolean> {
-  return openAppDialog<boolean, WishBotActivateDialogData>(dialog, WishBotActivateDialog, {
+  const ref = openAppDialog<boolean, WishBotActivateDialogData>(dialog, WishBotActivateDialog, {
     data,
-  }).closed.pipe(map((result) => result === true));
+  });
+  // The CDK clears `componentInstance` on close, so keep the instance from now.
+  const instance = ref.componentInstance as WishBotActivateDialog | null;
+  return ref.closed.pipe(map((result) => result === true || instance?.isConfirmed() === true));
 }

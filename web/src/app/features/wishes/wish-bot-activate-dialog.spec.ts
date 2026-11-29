@@ -309,9 +309,17 @@ describe('WishBotActivateDialog', () => {
       expect(result.closed).toBe(false);
     });
 
-    it('answers false for Escape and true only through a confirmed close', () => {
+    it('answers false for Escape before the activation is confirmed', () => {
       escape();
       expect(result).toEqual({ value: false, closed: true });
+    });
+
+    it('answers true for Escape once the activation is confirmed', () => {
+      flow.show({ kind: 'confirmed' });
+      flow.confirmed.set(true);
+      detect();
+      escape();
+      expect(result).toEqual({ value: true, closed: true });
     });
   });
 

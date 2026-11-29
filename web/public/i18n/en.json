@@ -3320,7 +3320,7 @@
         "statement": {
           "removes": "The bot removes wish emotes from the set by itself when they expire.",
           "mods": "All Twitch mods of the channel may approve wishes and set their duration, even without 7TV rights of their own.",
-          "off": "You can switch bot mode off here. If you remove the bot as an editor in 7TV, it stops writing as well: from its next attempt the channel falls back to the manual flow until you switch bot mode off here or add the bot again. The channel defaults (default duration, probation lead, protection threshold) and switching off remain reserved for you, the broadcaster and the operator."
+          "off": "You can switch bot mode off here. If you remove the bot as an editor in 7TV, it stops writing as well: from its next attempt the channel falls back to the manual flow until you switch bot mode off here or add the bot again. The channel defaults (default duration, probation lead) and switching off remain reserved for you, the broadcaster and the operator."
         },
         "consent": {
           "label": "I have read the three points and want to activate bot mode for this channel.",
