@@ -440,6 +440,63 @@ describe('SevenTvRunEngine', () => {
     });
   });
 
+  describe('rateLimitRetries (#488)', () => {
+    it('keeps retrying after a 429 on an operation without the field, as before', () => {
+      const abortOn = vi.fn().mockReturnValue(false);
+      expect(start([EMOTES[0]], { ...TEST_OPERATION, abortOn })).toBe(true);
+
+      httpMock.expectOne(GQL_ENDPOINT).flush(rateLimitResponse(1));
+      expect(engine.rateLimitPauseSeconds()).toBe(2);
+      vi.advanceTimersByTime(2000);
+
+      httpMock.expectOne(GQL_ENDPOINT).flush(CONFIRMED);
+      vi.advanceTimersByTime(RUN_DELAY_MS);
+      expect(engine.queue()[0].status).toBe('done');
+      expect(abortOn).not.toHaveBeenCalled();
+    });
+
+    it('ends the row at the first disguised 429 with rateLimited, without a pause or a second send', () => {
+      const abortOn = vi.fn().mockReturnValue(false);
+      expect(start([EMOTES[0]], { ...TEST_OPERATION, rateLimitRetries: 0, abortOn })).toBe(true);
+
+      httpMock.expectOne(GQL_ENDPOINT).flush(rateLimitResponse(30));
+
+      expect(engine.rateLimitPauseSeconds()).toBeNull();
+      expect(engine.queue()[0].status).toBe('failed');
+      expect(abortOn).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ rateLimited: true, httpStatus: null, errorCode: null }),
+      );
+      vi.advanceTimersByTime(60_000);
+      httpMock.expectNone(GQL_ENDPOINT);
+    });
+
+    it('ends the row at a real HTTP 429 the same way', () => {
+      const abortOn = vi.fn().mockReturnValue(false);
+      expect(start([EMOTES[0]], { ...TEST_OPERATION, rateLimitRetries: 0, abortOn })).toBe(true);
+
+      httpMock
+        .expectOne(GQL_ENDPOINT)
+        .flush(null, { status: 429, statusText: 'Too Many Requests' });
+
+      expect(engine.rateLimitPauseSeconds()).toBeNull();
+      expect(engine.queue()[0].status).toBe('failed');
+      expect(abortOn).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ rateLimited: true }),
+      );
+      vi.advanceTimersByTime(60_000);
+      httpMock.expectNone(GQL_ENDPOINT);
+    });
+
+    it('does not mark a failure that is no throttling', () => {
+      const abortOn = vi.fn().mockReturnValue(false);
+      expect(start([EMOTES[0]], { ...TEST_OPERATION, rateLimitRetries: 0, abortOn })).toBe(true);
+
+      httpMock.expectOne(GQL_ENDPOINT).flush({ errors: [{ message: 'boom' }] });
+
+      expect(abortOn.mock.calls[0][0].rateLimited).toBeUndefined();
+    });
+  });
+
   describe('abortOn', () => {
     it('aborts synchronously when the hook returns true, cancelling the rest without waiting', () => {
       const emotes: RunQueueEmote[] = [
