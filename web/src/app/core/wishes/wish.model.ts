@@ -46,7 +46,10 @@ export type WishSource = 'irc' | 'manual' | 'adopted' | (string & {});
 
 export type WishLinkOrigin = 'auto' | 'adopted' | 'bot' | (string & {});
 
-export type WishMode = 'manual' | 'bot' | 'fallback' | (string & {});
+export type WishMode = 'manual' | 'bot' | (string & {});
+
+/** The mode of a channel (`GET …/wishes/bot`); only a channel can be in `fallback`, a wish row never carries it. */
+export type WishBotMode = 'manual' | 'bot' | 'fallback' | (string & {});
 
 /** How the redeemed text was read (K6): a 7TV link, a bare name, or nothing usable. */
 export type WishMatchKind = 'link' | 'name' | 'none' | (string & {});
@@ -393,7 +396,7 @@ export interface WishBotChannel {
   activatedByLogin: string | null;
   activatedAtUtc: string | null;
   botSevenTvUserId: string | null;
-  mode: WishMode;
+  mode: WishBotMode;
   twitchChannelId: string | null;
   /** Only with `includeOwner`; otherwise `null` and `ownerLookup` is `skipped`. */
   ownerSevenTvUserId: string | null;

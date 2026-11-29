@@ -334,6 +334,7 @@ describe('WishService', () => {
       const req = httpMock.expectOne((r) => r.url === `${BASE}/bot/request`);
       expect(req.request.method).toBe('DELETE');
       expect(req.request.params.get('requestedAtUtc')).toBe(stamp);
+      expect(req.request.urlWithParams).toContain('requestedAtUtc=2026-11-29T10:00:00.123456Z');
       req.flush(null, { status: 204, statusText: 'No Content' });
     });
 

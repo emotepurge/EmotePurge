@@ -7,7 +7,7 @@ import {
   WISH_BOT_READ_TIMEOUT_MS,
   WishBotStateReader,
 } from './wish-bot-state-reader';
-import { WishBotChannel, WishMode } from './wish.model';
+import { WishBotChannel, WishBotMode } from './wish.model';
 
 function dto(over: Partial<WishBotChannel> = {}): WishBotChannel {
   return { enabled: false, mode: 'manual', activationPending: false, ...over } as WishBotChannel;
@@ -20,7 +20,7 @@ interface Call {
 
 describe('WishBotStateReader', () => {
   let calls: Call[];
-  let modeChanges: [WishMode, WishMode][];
+  let modeChanges: [WishBotMode, WishBotMode][];
   let visible: boolean;
   let reader: WishBotStateReader;
 
@@ -137,6 +137,47 @@ describe('WishBotStateReader', () => {
     expect(modeChanges).toEqual([]);
   });
 
+  it('ignores a late answer of the old channel and of a timed-out read', () => {
+    reader.watch('handofblood');
+    answer(0, dto({ mode: 'bot' }));
+    reader.refresh();
+    reader.watch('esembe');
+    answer(2, dto({ mode: 'manual' }));
+    calls[1].reply.next(dto({ mode: 'fallback' }));
+    expect(reader.state()?.mode).toBe('manual');
+    expect(modeChanges).toEqual([]);
+
+    reader.refresh();
+    vi.advanceTimersByTime(WISH_BOT_READ_TIMEOUT_MS + 1);
+    calls[3].reply.next(dto({ mode: 'bot' }));
+    expect(reader.state()?.mode).toBe('manual');
+    expect(modeChanges).toEqual([]);
+  });
+
+  it('keeps the state and no mismatch when a read fails with 500 or channel_not_found', () => {
+    reader.watch('handofblood');
+    answer(0, dto({ botSevenTvUserId: 'bot-1' }));
+
+    reader.refresh();
+    calls[1].reply.error(new HttpErrorResponse({ status: 500 }));
+    reader.refresh();
+    calls[2].reply.error(
+      new HttpErrorResponse({ status: 404, error: { errorCode: 'channel_not_found' } }),
+    );
+
+    expect(reader.state()?.botSevenTvUserId).toBe('bot-1');
+    expect(reader.versionMismatch()).toBe(false);
+  });
+
+  it('does not restart its timer when the observing state is unchanged', () => {
+    reader.watch('handofblood');
+    answer(0, dto());
+    vi.advanceTimersByTime(50_000);
+    reader.setObserving(false);
+    vi.advanceTimersByTime(10_000);
+    expect(calls).toHaveLength(2);
+  });
+
   it('reports a mode change once per change, never for the first state', () => {
     reader.watch('handofblood');
     answer(0, dto({ mode: 'bot' }));
@@ -153,6 +194,16 @@ describe('WishBotStateReader', () => {
     reader.refresh();
     answer(3, dto({ mode: 'fallback' }));
     expect(modeChanges).toHaveLength(1);
+  });
+
+  it('clears a shown state when a later answer shows a version mismatch', () => {
+    reader.watch('handofblood');
+    answer(0, dto({ mode: 'bot' }));
+    reader.refresh();
+    calls[1].reply.error(new HttpErrorResponse({ status: 405 }));
+
+    expect(reader.versionMismatch()).toBe(true);
+    expect(reader.state()).toBeNull();
   });
 
   it('flags a version mismatch for a K4 body and for a missing route, and clears it on a good answer', () => {
@@ -172,12 +223,18 @@ describe('WishBotStateReader', () => {
   });
 
   it('reads through a synchronously failing source without getting stuck', () => {
+    let reads = 0;
     const failing = new WishBotStateReader({
-      read: () => throwError(() => new HttpErrorResponse({ status: 500 })),
+      read: () => {
+        reads++;
+        return throwError(() => new HttpErrorResponse({ status: 500 }));
+      },
       visible: () => true,
     });
     failing.watch('handofblood');
+    expect(reads).toBe(1);
     failing.refresh();
+    expect(reads).toBe(2);
     expect(failing.state()).toBeNull();
     failing.destroy();
   });

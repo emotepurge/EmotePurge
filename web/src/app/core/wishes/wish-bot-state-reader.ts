@@ -1,8 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { DOCUMENT } from '@angular/common';
 import { DestroyRef, inject, signal, Signal } from '@angular/core';
 import { Observable, Subscription, timeout } from 'rxjs';
 
-import { WishBotChannel, WishMode } from './wish.model';
+import { WishBotChannel, WishBotMode } from './wish.model';
 import { isWishVersionMismatch, wishBotReadLacksMode } from './wish-version-mismatch';
 
 /** Per-read timeout; a read that fails or times out changes nothing on screen (plan 2.7). */
@@ -16,9 +17,11 @@ export interface WishBotStateReaderOptions {
   /** One read of the channel state, without `includeOwner`. */
   read: (channelName: string) => Observable<WishBotChannel>;
   /** Reported once per change of `mode` between two applied answers, never for the first answer. */
-  onModeChange?: (previous: WishMode, next: WishMode) => void;
+  onModeChange?: (previous: WishBotMode, next: WishBotMode) => void;
   /** Defaults to the document's visibility. */
   visible?: () => boolean;
+  /** The document whose visibility is followed; defaults to the global one. */
+  document?: Document;
 }
 
 /**
@@ -27,13 +30,16 @@ export interface WishBotStateReaderOptions {
  * only an answer newer than the last applied one is applied. A command of the owner (`activate`,
  * withdraw, switch off) draws a boundary at its **completion** with `commandSettled()`: answers of reads
  * that began before it are dropped and a fresh read starts, so an old "request open" state cannot bring
- * the display back after a withdrawal. One instance per user; `watch` switches channel and drops
+ * the display back after a withdrawal. The running number is a safeguard on top of one-read-at-a-time.
+ * On a version mismatch `state()` is cleared and `versionMismatch()` wins: no consumer may render buttons
+ * from a state of the other version. One instance per user; `watch` switches channel and drops
  * everything.
  */
 export class WishBotStateReader {
   private readonly stateSignal = signal<WishBotChannel | null>(null);
   private readonly mismatchSignal = signal(false);
   private readonly visible: () => boolean;
+  private readonly doc: Document;
   private readonly onVisibilityChange: () => void;
 
   private channel: string | null = null;
@@ -53,13 +59,14 @@ export class WishBotStateReader {
   readonly versionMismatch: Signal<boolean> = this.mismatchSignal.asReadonly();
 
   constructor(private readonly options: WishBotStateReaderOptions) {
-    this.visible = options.visible ?? (() => document.visibilityState !== 'hidden');
+    this.doc = options.document ?? document;
+    this.visible = options.visible ?? (() => this.doc.visibilityState !== 'hidden');
     this.onVisibilityChange = () => {
       if (this.visible()) {
         this.refresh();
       }
     };
-    document.addEventListener('visibilitychange', this.onVisibilityChange);
+    this.doc.addEventListener('visibilitychange', this.onVisibilityChange);
   }
 
   /** Starts (or continues) watching a channel; another channel drops state and in-flight read. */
@@ -94,7 +101,11 @@ export class WishBotStateReader {
 
   /** 10 s while an activation is observed, the idle 60 s otherwise. */
   setObserving(observing: boolean): void {
-    this.intervalMs = observing ? WISH_BOT_OBSERVE_INTERVAL_MS : WISH_BOT_IDLE_INTERVAL_MS;
+    const intervalMs = observing ? WISH_BOT_OBSERVE_INTERVAL_MS : WISH_BOT_IDLE_INTERVAL_MS;
+    if (intervalMs === this.intervalMs) {
+      return;
+    }
+    this.intervalMs = intervalMs;
     this.restartTimer();
   }
 
@@ -103,7 +114,7 @@ export class WishBotStateReader {
     this.channel = null;
     this.epoch++;
     this.stopTimer();
-    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    this.doc.removeEventListener('visibilitychange', this.onVisibilityChange);
   }
 
   private pump(): void {
@@ -122,19 +133,24 @@ export class WishBotStateReader {
       this.subscription = null;
       this.pump();
     };
-    this.subscription = this.options
+    const subscription = this.options
       .read(this.channel)
       .pipe(timeout(WISH_BOT_READ_TIMEOUT_MS))
       .subscribe({
         next: (dto) => this.apply(dto, seq, epoch),
         error: (error: unknown) => {
           if (epoch === this.epoch && seq > this.boundary && isMismatch(error)) {
+            this.stateSignal.set(null);
             this.mismatchSignal.set(true);
           }
           finish();
         },
         complete: finish,
       });
+    // a source that completed synchronously already finished: do not keep its closed subscription
+    if (this.running && epoch === this.epoch) {
+      this.subscription = subscription;
+    }
   }
 
   private apply(dto: WishBotChannel, seq: number, epoch: number): void {
@@ -142,6 +158,7 @@ export class WishBotStateReader {
       return;
     }
     if (wishBotReadLacksMode(dto)) {
+      this.stateSignal.set(null);
       this.mismatchSignal.set(true);
       return;
     }
@@ -187,7 +204,7 @@ function isMismatch(error: unknown): boolean {
 
 /** Creates a reader that is destroyed with the injecting scope; call from an injection context. */
 export function createWishBotStateReader(options: WishBotStateReaderOptions): WishBotStateReader {
-  const reader = new WishBotStateReader(options);
+  const reader = new WishBotStateReader({ document: inject(DOCUMENT), ...options });
   inject(DestroyRef).onDestroy(() => reader.destroy());
   return reader;
 }
