@@ -97,13 +97,11 @@ const test = base.extend<{ recorder: Recorder }>({
 
       context.off('request', onRequest);
       let apiRequests = 0;
+      // One rule over every request the page made, whatever the host (the app itself, /api, 7tv.io,
+      // cdn.7tv.app, anything else): the token stands only in the Authorization header of the
+      // editor mutation to 7tv.io.
       for (const request of seen) {
         const url = new URL(request.url());
-        const isApi = url.pathname.startsWith('/api/');
-        const isSevenTv = url.hostname === '7tv.io';
-        if (!isApi && !isSevenTv) {
-          continue;
-        }
         let headers: Record<string, string>;
         try {
           headers = await request.allHeaders();
@@ -111,24 +109,18 @@ const test = base.extend<{ recorder: Recorder }>({
           headers = request.headers();
         }
         const body = request.postData() ?? '';
-        if (isApi) {
+        if (url.pathname.startsWith('/api/')) {
           apiRequests++;
-          const everything = JSON.stringify([request.url(), headers, body]);
-          expect(
-            everything,
-            `${request.method()} ${url.pathname} carries the 7TV token`,
-          ).not.toContain(TOKEN);
-          continue;
         }
-        const label = labelOf(request);
-        if (label === 'mutation') {
-          expect(headers['authorization']).toBe(`Bearer ${TOKEN}`);
-          expect(body).not.toContain(TOKEN);
-          expect(request.url()).not.toContain(TOKEN);
+        const where = `${request.method()} ${url.host}${url.pathname}`;
+        if (labelOf(request) === 'mutation') {
+          expect(headers['authorization'], where).toBe(`Bearer ${TOKEN}`);
+          const { authorization: _sent, ...others } = headers;
+          expect(JSON.stringify([request.url(), others, body]), where).not.toContain(TOKEN);
         } else {
           expect(
             JSON.stringify([request.url(), headers, body]),
-            `7TV ${label} carries the token`,
+            `${where} carries the token`,
           ).not.toContain(TOKEN);
         }
       }
@@ -476,6 +468,22 @@ test.describe('wish emotes: bot mode activation (#488)', () => {
     // A phone's context options by hand: `pointer: coarse` follows from `hasTouch` and `isMobile`.
     test.use({ viewport: { width: 393, height: 727 }, hasTouch: true, isMobile: true });
 
+    /** A drag on the sheet's handle, far past any dismiss threshold. */
+    async function dragHandle(page: Page): Promise<void> {
+      const handle = page.locator('.app-dialog-panel [data-sheet-handle]').first();
+      const box = (await handle.boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      for (let step = 1; step <= 10; step++) {
+        await page.mouse.move(x, y + step * 60);
+      }
+      await page.mouse.up();
+    }
+
+    // The write phase itself cannot be held on a phone: a coarse pointer never writes to 7TV (the
+    // flow ends in guidance), so the locked step reachable here is the preparation.
     test('8: a drag on the handle while the request is being prepared does not close the dialog', async ({
       page,
     }) => {
@@ -493,21 +501,20 @@ test.describe('wish emotes: bot mode activation (#488)', () => {
       await confirm(open);
       await expect.poll(() => bot.of('read').filter((c) => c.ownerReadIndex === 1).length).toBe(1);
 
-      const handle = page.locator('.app-dialog-panel [data-sheet-handle]').first();
-      const box = (await handle.boundingBox())!;
-      const x = box.x + box.width / 2;
-      const y = box.y + box.height / 2;
-      await page.mouse.move(x, y);
-      await page.mouse.down();
-      for (let step = 1; step <= 10; step++) {
-        await page.mouse.move(x, y + step * 60);
-      }
-      await page.mouse.up();
+      await dragHandle(page);
       await expect(dialog(page)).toHaveCount(1);
       await expect(open.locator('#app-dialog-title')).toBeVisible();
 
       release();
       await expect(says(open, /Warte auf die Bestätigung/)).toBeVisible();
+    });
+
+    test('8: the same drag closes the dialog when nothing locks it (control)', async ({ page }) => {
+      await setup(page, { editor: 'editor' });
+      await page.goto(URL_SETTINGS);
+      await openDialog(page);
+      await dragHandle(page);
+      await expect(dialog(page)).toHaveCount(0);
     });
   });
 
@@ -533,17 +540,36 @@ test.describe('wish emotes: bot mode activation (#488)', () => {
       ).toBeVisible();
       expect(bot.of('activation')).toHaveLength(1);
 
-      // Every button the dialog offers but "Schließen" and "Abbrechen": none sends a second request.
+      // Every action the dialog offers is listed by label and clicked in turn; none sends a second
+      // request. Only a fresh consent (restart, box, confirm) may, and that is the one POST after.
+      const unresolved = 'Unklar, ob die Anfrage ankam. Der Kanal zeigt: es liegt keine Anfrage.';
+      const offered = async () => ({
+        steps: (await open.locator('[data-step-action]').allInnerTexts()).map((t) => t.trim()),
+        others: (
+          await open.locator('button:not([disabled]):not([data-step-action])').allInnerTexts()
+        ).map((t) => t.trim()),
+      });
+      expect(await offered()).toEqual({ steps: ['Neu beginnen'], others: ['Schließen'] });
+
       await open.getByRole('button', { name: 'Neu beginnen' }).click();
       await expect(open.getByRole('checkbox')).not.toBeChecked();
-      // Without a fresh consent "Bestätigen" does nothing (aria-disabled).
+      expect(bot.of('activation')).toHaveLength(1);
+      // The consent step offers no step action; "Bestätigen" without the box does nothing.
+      expect(await offered()).toEqual({ steps: [], others: ['Abbrechen', 'Bestätigen'] });
       await open.getByRole('button', { name: 'Bestätigen' }).click({ force: true });
       await page.waitForTimeout(400);
       await expect(open.getByRole('checkbox')).toBeVisible();
       expect(bot.of('activation')).toHaveLength(1);
-      await open.getByRole('button', { name: 'Abbrechen' }).click();
+
+      // A fresh consent sends the second request, which is lost the same way.
+      await confirm(open);
+      await expect(says(open, unresolved)).toBeVisible();
+      expect(bot.of('activation')).toHaveLength(2);
+      expect(await offered()).toEqual({ steps: ['Neu beginnen'], others: ['Schließen'] });
+
+      await open.getByRole('button', { name: 'Schließen' }).click();
       await expect(dialog(page)).toHaveCount(0);
-      expect(bot.of('activation')).toHaveLength(1);
+      expect(bot.of('activation')).toHaveLength(2);
     });
   }
 
