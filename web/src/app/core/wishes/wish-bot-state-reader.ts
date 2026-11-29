@@ -18,6 +18,12 @@ export interface WishBotStateReaderOptions {
   read: (channelName: string) => Observable<WishBotChannel>;
   /** Reported once per change of `mode` between two applied answers, never for the first answer. */
   onModeChange?: (previous: WishBotMode, next: WishBotMode) => void;
+  /**
+   * Called synchronously after every answer that was applied to `state()` or that set
+   * `versionMismatch()`, never for a dropped one. For a consumer that decides on each answer (the
+   * activation flow, plan 2.5), without waiting for an effect to run.
+   */
+  onApplied?: () => void;
   /** Defaults to the document's visibility. */
   visible?: () => boolean;
   /** The document whose visibility is followed; defaults to the global one. */
@@ -142,6 +148,7 @@ export class WishBotStateReader {
           if (epoch === this.epoch && seq > this.boundary && isMismatch(error)) {
             this.stateSignal.set(null);
             this.mismatchSignal.set(true);
+            this.options.onApplied?.();
           }
           finish();
         },
@@ -160,6 +167,7 @@ export class WishBotStateReader {
     if (wishBotReadLacksMode(dto)) {
       this.stateSignal.set(null);
       this.mismatchSignal.set(true);
+      this.options.onApplied?.();
       return;
     }
     this.applied = seq;
@@ -169,6 +177,7 @@ export class WishBotStateReader {
     if (previous !== null && previous.mode !== dto.mode) {
       this.options.onModeChange?.(previous.mode, dto.mode);
     }
+    this.options.onApplied?.();
   }
 
   private cancel(): void {

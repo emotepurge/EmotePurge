@@ -238,4 +238,35 @@ describe('WishBotStateReader', () => {
     expect(failing.state()).toBeNull();
     failing.destroy();
   });
+  it('reports each applied answer synchronously, never a dropped, failed or stale one', () => {
+    const applied: (WishBotChannel | null)[] = [];
+    const observed = new WishBotStateReader({
+      read: (channel) => {
+        const reply = new Subject<WishBotChannel>();
+        calls.push({ channel, reply });
+        return reply;
+      },
+      onApplied: () => applied.push(observed.state()),
+      visible: () => true,
+    });
+    observed.watch('handofblood');
+    answer(0, dto({ activationPending: true }));
+    expect(applied).toEqual([dto({ activationPending: true })]);
+
+    // a failed read changes nothing and reports nothing
+    observed.refresh();
+    calls[1].reply.error(new HttpErrorResponse({ status: 500 }));
+    expect(applied).toHaveLength(1);
+
+    // an answer from before a command boundary is dropped and not reported
+    observed.refresh();
+    observed.commandSettled();
+    answer(2, dto({ enabled: true }));
+    expect(applied).toHaveLength(1);
+
+    answer(3, { available: true } as unknown as WishBotChannel);
+    expect(applied).toEqual([dto({ activationPending: true }), null]);
+    expect(observed.versionMismatch()).toBe(true);
+    observed.destroy();
+  });
 });
