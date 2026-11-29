@@ -11,8 +11,9 @@ import {
 
 /** The 7TV-writing runs, one engine instance each — see the class doc. A new run service adds its
  *  name here and registers itself; nothing else in this file changes (#256, contract P4). `wish` is
- *  the one-row add of a wished emote from its row on the channel's wish page (#485). */
-export type SevenTvRunKind = 'delete' | 'restore' | 'import' | 'undo' | 'wish';
+ *  the one-row add of a wished emote from its row on the channel's wish page (#485); `editor` is the
+ *  one-row mutation that adds the bot account as an editor of the channel's 7TV account (#488). */
+export type SevenTvRunKind = 'delete' | 'restore' | 'import' | 'undo' | 'wish' | 'editor';
 
 /** Why the arbiter is busy: a run is `running` (its engine works a queue) or `settling` (the engine
  *  is done, but a re-read or a report of that run has no end state yet). */
@@ -234,6 +235,7 @@ export const SEVEN_TV_RUN_KIND_LABEL_KEY: Record<SevenTvRunKind, string> = {
   import: 'sevenTvRun.kind.import',
   undo: 'sevenTvRun.kind.undo',
   wish: 'sevenTvRun.kind.wish',
+  editor: 'sevenTvRun.kind.editor',
 };
 
 /** The transient status message for a refused start (contract P2, `docs/UI-Designsprache.md` §4.5)

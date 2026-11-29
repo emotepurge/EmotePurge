@@ -2380,7 +2380,8 @@
       "restore": "the restore",
       "import": "the transfer",
       "undo": "the replace undo",
-      "wish": "adding a wished emote"
+      "wish": "adding a wished emote",
+      "editor": "adding the bot as an editor"
     },
     "tagReport": {
       "pending": "Recording on the tag …",
@@ -3302,6 +3303,17 @@
       "noActiveSet": "The channel has no active set in 7TV.",
       "wishChanged": "The wish has changed in the meantime.",
       "wishUnverified": "The wish could not be reloaded just now."
+    },
+    "bot": {
+      "write": {
+        "skipped": {
+          "tokenChanged": "The 7TV token was removed or replaced.",
+          "targetChanged": "The channel or the bot account has changed.",
+          "botUnavailable": "The bot account is not available right now.",
+          "editorPresent": "The bot account is already an editor or has been invited.",
+          "stateUnreadable": "The editor entry could not be checked with 7TV just now. Please try again later."
+        }
+      }
     },
     "add": {
       "starting": "Preparing to add …",

@@ -2380,7 +2380,8 @@
       "restore": "die Wiederherstellung",
       "import": "die Übertragung",
       "undo": "die Rücknahme der Ersetzungen",
-      "wish": "das Hinzufügen eines Wunsch-Emotes"
+      "wish": "das Hinzufügen eines Wunsch-Emotes",
+      "editor": "das Eintragen des Bots als Editor"
     },
     "tagReport": {
       "pending": "Wird beim Tag vermerkt …",
@@ -3302,6 +3303,17 @@
       "noActiveSet": "Der Kanal hat in 7TV kein aktives Set.",
       "wishChanged": "Der Wunsch hat sich inzwischen geändert.",
       "wishUnverified": "Der Wunsch ließ sich gerade nicht neu laden."
+    },
+    "bot": {
+      "write": {
+        "skipped": {
+          "tokenChanged": "Das 7TV-Token wurde entfernt oder ersetzt.",
+          "targetChanged": "Der Kanal oder das Bot-Konto hat sich geändert.",
+          "botUnavailable": "Das Bot-Konto ist gerade nicht verfügbar.",
+          "editorPresent": "Das Bot-Konto ist schon Editor oder eingeladen.",
+          "stateUnreadable": "Der Editor-Eintrag konnte gerade nicht bei 7TV geprüft werden. Bitte später erneut versuchen."
+        }
+      }
     },
     "add": {
       "starting": "Hinzufügen wird vorbereitet …",
