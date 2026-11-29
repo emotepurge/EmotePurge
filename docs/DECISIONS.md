@@ -10,9 +10,9 @@ Zwei Dinge sind beim Verschieben hinzugekommen, beide außerhalb des historische
 
 ---
 
-### 2026-11-29 — Wish bot routes: a guarded activation with expected identities, a pending-only withdrawal, the effective mode on the read (#488)
+### 2026-11-29 — Wish bot routes: a guarded activation route with expected identities, a pending-only withdrawal, the effective mode on the read (#488)
 
-**Betrifft:** `src/EmotePurge.Api/Endpoints/WishBotEndpoints.cs` · `src/EmotePurge.Infrastructure/Services/WishBotService.cs` · `src/EmotePurge.Core/Services/IWishBotService.cs` · `src/EmotePurge.Api/Validation/ApiErrorCodes.cs` · `web/src/app/core/i18n/api-error.ts` · `tests/EmotePurge.Api.Tests/WishBotEndpointsTests.cs` · `tests/EmotePurge.Infrastructure.Tests/Integration/WishBotServiceTests.Channel.cs` · `docs/plans/Plan-488-Wunsch-Emotes-Bot-Frontend.md`
+**Betrifft:** `src/EmotePurge.Api/Endpoints/WishBotEndpoints.cs` · `src/EmotePurge.Infrastructure/Services/WishBotService.cs` · `src/EmotePurge.Core/Services/IWishBotService.cs` · `src/EmotePurge.Core/Services/IWishService.cs` · `src/EmotePurge.Api/Endpoints/WishEndpoints.cs` · `src/EmotePurge.Api/Validation/ApiErrorCodes.cs` · `web/src/app/core/i18n/api-error.ts` · `tests/EmotePurge.Api.Tests/WishBotEndpointsTests.cs` · `tests/EmotePurge.Infrastructure.Tests/Integration/WishBotServiceTests.Channel.cs` · `docs/plans/Plan-488-Wunsch-Emotes-Bot-Frontend.md`
 
 K5 adds two routes next to the K4 ones and four fields to the read; the K4 routes stay exactly as they are. No migration.
 

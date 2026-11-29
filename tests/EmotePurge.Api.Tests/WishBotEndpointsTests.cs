@@ -119,6 +119,7 @@ public class WishBotEndpointsTests : IClassFixture<ApiFactory>
     }
 
     [Theory]
+    [InlineData("")] // JSON content type, empty content
     [InlineData("{}")]
     [InlineData("""{"expectedBotSevenTvUserId":"01BOT"}""")]
     [InlineData("""{"expectedTwitchChannelId":"1001"}""")]
@@ -225,6 +226,10 @@ public class WishBotEndpointsTests : IClassFixture<ApiFactory>
     {
         _factory.WishBot.WithdrawRequestAsync(Arg.Any<string>(), Arg.Any<AuditActor>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(WishCommandResult.Of(WishOutcome.BotAlreadyActive));
+
+        // The settings filter would have denied this caller (the stored activation restricts moderators).
+        _factory.Wishes.CanChangeSettingsAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(false);
 
         var response = await SendAsync(_factory, "DELETE", $"{WithdrawPath}?requestedAtUtc={Stamp}");
 

@@ -1087,6 +1087,7 @@ public partial class WishBotServiceTests
     [InlineData("moderator", false)]
     [InlineData("activator", false)]
     [InlineData("broadcaster", false)]
+    [InlineData("activator", true)]
     [InlineData("moderator", true)]
     [InlineData("broadcaster", true)]
     public async Task Withdraw_AnActivatedRow_IsAlreadyActive_ForEveryCaller_AndTouchesNothing(string caller, bool fallback)
@@ -1191,11 +1192,10 @@ public partial class WishBotServiceTests
         AssertDetails("""{"pendingOnly":true,"invitationAcceptUnresolved":true}""", Assert.Single(await AuditAsync(channel)));
     }
 
-    // The acceptance takes effect after the withdrawal: the runner's read resolves the open attempt (the existing
-    // resolution, covered in WishBotPassTests) and the managers see invitation_accepted_after_abort; the withdrawal
-    // itself only has to leave attempt and binding for it.
+    // The withdrawal leaves attempt and binding for the runner's read to resolve; the late acceptance after a withdrawal
+    // is covered in WishBotPassTests (ATimeoutThenWithdraw_ALateEffect_IsAcceptedAfterAbort).
     [Fact]
-    public async Task Withdraw_ThenALateAcceptance_StaysResolvableByTheRunner()
+    public async Task Withdraw_WithAnOpenAttempt_KeepsAttemptAndBindingForTheRunner()
     {
         var channel = await SeedBotChannelAsync(s =>
         {

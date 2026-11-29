@@ -542,7 +542,9 @@ public sealed class WishBotService(
     }
 
     // Postgres keeps microseconds: the request stamp is trimmed before it is written, so the 202, the read and the
-    // worker's copy into ActivatedAtUtc are the same instant as a string (plan 488 2.1 (b)).
+    // worker's copy into ActivatedAtUtc are the same instant as a string (plan 488 2.1 (b)). A private copy on purpose:
+    // the existing helpers differ (WishService and WishCaptureService convert Local to UTC, WishBotPass.Invitations
+    // uses SpecifyKind), so one shared helper would change the behaviour of one of them.
     private DateTime Now()
     {
         var utc = DateTime.SpecifyKind(timeProvider.GetUtcNow().UtcDateTime, DateTimeKind.Utc);
@@ -550,7 +552,6 @@ public sealed class WishBotService(
     }
 
     private sealed record ExpectedIdentities(string BotSevenTvUserId, string TwitchChannelId);
-
 
     private sealed record ChannelRef(string Id, string? TwitchChannelId);
 
