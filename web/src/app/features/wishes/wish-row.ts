@@ -16,6 +16,7 @@ import { pluralKey } from '../../core/i18n/plural';
 import type { Wish } from '../../core/wishes/wish.model';
 import {
   approveExtendsRunning,
+  botRemovalQueued,
   endedDate,
   hasEmote,
   isDue,
@@ -47,6 +48,7 @@ const KNOWN_SOURCES: ReadonlySet<string> = new Set(['irc', 'manual', 'adopted'])
 
 /** Actions that destroy or end without keeping; they stand last, after a gap (§8.7). */
 const DESTRUCTIVE_ACTIONS: ReadonlySet<WishAction> = new Set<WishAction>([
+  'botRemove',
   'remove',
   'close',
   'reject',
@@ -149,6 +151,9 @@ const DESTRUCTIVE_ACTIONS: ReadonlySet<WishAction> = new Set<WishAction>([
             }
           } @else if (usage()?.state === 'limited') {
             <p class="text-xs text-fg-muted">{{ 'wishes.usage.limited' | transloco }}</p>
+          }
+          @if (botLineKey(); as key) {
+            <p class="text-sm text-fg-body">{{ key | transloco }}</p>
           }
           @if (sevenTvHint()) {
             <p class="text-xs text-fg-secondary">{{ 'wishes.row.sevenTvHint' | transloco }}</p>
@@ -401,6 +406,10 @@ export class WishRow {
         params: { date: formatDate(inSet.sinceUtc, locale, undefined) },
       });
     }
+    // Bound to `botOwned` alone (AK102): the bot removes what it added, whatever the channel mode is now.
+    if (wish.status === 'active' && wish.botOwned) {
+      parts.push({ key: 'wishes.bot.row.removesAtExpiry' });
+    }
     if (wish.extensionCount > 0) {
       parts.push({
         key: pluralKey(wish.extensionCount, 'wishes.row.extensions'),
@@ -418,9 +427,30 @@ export class WishRow {
     return parts;
   });
 
-  /** The way through 7TV itself: always beside an approved wish, on a phone also beside a due one. */
+  /**
+   * What the bot does with this wish, as a plain line without an action (plan 2.8): adding an
+   * approved bot wish, waiting for 7TV's confirmation, or an ordered removal (it ends with `removed`,
+   * or the order is discarded and the DTO's stamp is empty again).
+   */
+  protected readonly botLineKey = computed<string | null>(() => {
+    const wish = this.wish();
+    if (botRemovalQueued(wish)) {
+      return 'wishes.bot.row.removing';
+    }
+    if (wish.status === 'unconfirmed') {
+      return 'wishes.bot.row.unconfirmed';
+    }
+    return wish.status === 'approved' && wish.mode === 'bot' ? 'wishes.bot.row.approved' : null;
+  });
+
+  /**
+   * The way through 7TV itself: beside an approved wish the manager adds by hand (the bot's own line
+   * replaces it), on a phone also beside a due one.
+   */
   protected readonly sevenTvHint = computed(
-    () => this.wish().status === 'approved' || (this.coarse() && isDue(this.wish(), this.now())),
+    () =>
+      (this.wish().status === 'approved' && this.wish().mode !== 'bot') ||
+      (this.coarse() && isDue(this.wish(), this.now())),
   );
 
   private readonly visibleActions = computed(() =>

@@ -2867,7 +2867,20 @@
     },
     "reason": {
       "expired": "Die Laufzeit ist um. Entscheide, ob das Emote bleibt.",
+      "protected": "Das Emote wird zu oft genutzt, um es automatisch zu entfernen. Entscheide, ob es bleibt.",
+      "coverage_gap": "Für die Laufzeit fehlen Chat-Daten, die Nutzung ist unsicher. Entscheide, ob das Emote bleibt.",
+      "not_bot_owned": "Dieses Emote hat nicht der Bot hinzugefügt, deshalb entfernt er es nicht. Entscheide, ob es bleibt.",
+      "ownership_lost": "Der Eintrag im Set hat sich seit dem Hinzufügen geändert, der Bot fasst ihn nicht an. Entscheide, ob das Emote bleibt.",
+      "unconfirmed": "Der Bot hat das Emote hinzugefügt, 7TV hat es aber nicht rechtzeitig bestätigt. Lass den Bot erneut prüfen oder verknüpfe den Eintrag.",
+      "bot_unavailable": "Der Bot konnte das Emote nicht entfernen, weil er gerade nicht arbeiten kann. Entscheide, ob es bleibt.",
       "unconfirmed_start": "Wann das Emote ins Set kam, hat 7TV noch nicht bestätigt. Deshalb entscheidet hier ein Mensch.",
+      "already_in_set": "Das Emote ist schon im Set. Verknüpfe den Eintrag mit dem Wunsch.",
+      "repair_review": "Der Bot hat den Eintrag zuletzt repariert. Prüfe, ob das Emote so bleiben soll.",
+      "alias_conflict": "Der Alias ist im Set schon vergeben. Ändere ihn und versuche es erneut.",
+      "set_full": "Das Set ist voll. Schaffe Platz und versuche es erneut.",
+      "emote_gone": "Das Emote gibt es bei 7TV nicht mehr.",
+      "not_editor": "Der Bot ist in 7TV nicht Editor dieses Kanals und konnte das Emote nicht hinzufügen.",
+      "unknown": "Das Hinzufügen ist aus einem unbekannten Grund gescheitert. Versuche es erneut.",
       "other": "Hier ist eine Entscheidung nötig."
     },
     "source": {
@@ -2889,7 +2902,9 @@
       "approveExtend": "Als Verlängerung freigeben",
       "reject": "Ablehnen",
       "unlink": "Zuordnung lösen",
-      "delete": "Löschen"
+      "delete": "Löschen",
+      "recheck": "Vom Bot erneut prüfen lassen",
+      "botRemove": "Vom Bot entfernen lassen"
     },
     "row": {
       "probation": "Probezeit",
@@ -2965,7 +2980,8 @@
       "reject": "Wunsch „{{ name }}“ ablehnen? In 7TV wird nichts geändert.\nDie Kanalpunkte erstattest du in Twitch, in der Warteschlange der Einlösungen.",
       "unlink": "Zuordnung von „{{ name }}“ lösen? Der Wunsch ist danach wieder offen, und dieser Eintrag im Set wird ihm nicht noch einmal automatisch zugeordnet. In 7TV wird nichts geändert.",
       "delete": "Wunsch „{{ name }}“ endgültig löschen? Wünschender und Einlösetext werden mitgelöscht.",
-      "deleteKept": "Wunsch „{{ name }}“ endgültig löschen? Wünschender und Einlösetext werden mitgelöscht. Das Emote bleibt im Set. Ist der Eintrag danach frei, kannst du es über „Bestand übernehmen“ mit neuer Laufzeit wieder auf Zeit setzen."
+      "deleteKept": "Wunsch „{{ name }}“ endgültig löschen? Wünschender und Einlösetext werden mitgelöscht. Das Emote bleibt im Set. Ist der Eintrag danach frei, kannst du es über „Bestand übernehmen“ mit neuer Laufzeit wieder auf Zeit setzen.",
+      "botRemove": "„{{ name }}“ vom Bot entfernen lassen? Der Bot nimmt das Emote aus dem Set und der Wunsch endet."
     },
     "pending": {
       "title": "Offen",
@@ -3485,6 +3501,15 @@
       },
       "deactivateConfirm": {
         "message": "Bot-Modus abschalten?\n\nLaufende Wünsche werden zu Erinnerungen; der Bot entfernt nichts mehr.\n\nDer Bot bleibt in 7TV Editor, bis du ihn dort austrägst."
+      },
+      "row": {
+        "approved": "Der Bot fügt das Emote hinzu.",
+        "unconfirmed": "Hinzugefügt, die Bestätigung von 7TV steht aus.",
+        "removing": "Der Bot entfernt das Emote.",
+        "removesAtExpiry": "Bot entfernt bei Ablauf"
+      },
+      "fallback": {
+        "hint": "Bis der Bot wieder schreibt, erledigst du Wünsche von Hand."
       }
     },
     "add": {

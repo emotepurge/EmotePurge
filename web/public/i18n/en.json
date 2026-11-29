@@ -2867,7 +2867,20 @@
     },
     "reason": {
       "expired": "Its time is up. Decide whether the emote stays.",
+      "protected": "The emote is used too much to be removed automatically. Decide whether it stays.",
+      "coverage_gap": "Chat data is missing for the run time, so the usage is uncertain. Decide whether the emote stays.",
+      "not_bot_owned": "The bot did not add this emote, so it does not remove it. Decide whether it stays.",
+      "ownership_lost": "The entry in the set has changed since it was added, so the bot leaves it alone. Decide whether the emote stays.",
+      "unconfirmed": "The bot added the emote, but 7TV did not confirm it in time. Ask the bot to check again or link the entry.",
+      "bot_unavailable": "The bot could not remove the emote because it cannot work right now. Decide whether it stays.",
       "unconfirmed_start": "7TV has not yet confirmed when the emote entered the set, so a person decides here.",
+      "already_in_set": "The emote is already in the set. Link the entry to the wish.",
+      "repair_review": "The bot repaired the entry last. Check whether the emote should stay as it is.",
+      "alias_conflict": "The alias is already taken in the set. Change it and try again.",
+      "set_full": "The set is full. Make room and try again.",
+      "emote_gone": "The emote no longer exists on 7TV.",
+      "not_editor": "The bot is not an editor of this channel in 7TV and could not add the emote.",
+      "unknown": "Adding the emote failed for an unknown reason. Try again.",
       "other": "This one needs a decision."
     },
     "source": {
@@ -2889,7 +2902,9 @@
       "approveExtend": "Approve as extension",
       "reject": "Reject",
       "unlink": "Unlink",
-      "delete": "Delete"
+      "delete": "Delete",
+      "recheck": "Have the bot check again",
+      "botRemove": "Have the bot remove it"
     },
     "row": {
       "probation": "Probation",
@@ -2965,7 +2980,8 @@
       "reject": "Reject the wish “{{ name }}”? Nothing changes in 7TV.\nRefund the channel points in Twitch, in the redemption queue.",
       "unlink": "Unlink “{{ name }}”? The wish is open again, and this set entry is not linked to it automatically again. Nothing changes in 7TV.",
       "delete": "Delete wish “{{ name }}” for good? The requester and redemption text are deleted with it.",
-      "deleteKept": "Delete wish “{{ name }}” for good? The requester and redemption text are deleted with it. The emote stays in the set. If the entry is free afterwards, you can put it on a timer again via “Take over from the set” with a new duration."
+      "deleteKept": "Delete wish “{{ name }}” for good? The requester and redemption text are deleted with it. The emote stays in the set. If the entry is free afterwards, you can put it on a timer again via “Take over from the set” with a new duration.",
+      "botRemove": "Have the bot remove “{{ name }}”? The bot takes the emote out of the set and the wish ends."
     },
     "pending": {
       "title": "Open",
@@ -3485,6 +3501,15 @@
       },
       "deactivateConfirm": {
         "message": "Switch bot mode off?\n\nRunning wishes become reminders; the bot removes nothing anymore.\n\nThe bot stays an editor in 7TV until you remove it there."
+      },
+      "row": {
+        "approved": "The bot is adding the emote.",
+        "unconfirmed": "Added, confirmation from 7TV is pending.",
+        "removing": "The bot is removing the emote.",
+        "removesAtExpiry": "Bot removes at expiry"
+      },
+      "fallback": {
+        "hint": "Until the bot writes again, handle wishes by hand."
       }
     },
     "add": {

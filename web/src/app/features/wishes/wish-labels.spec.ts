@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { WISH_FAILED_REASONS, WISH_PRESENTED_REASONS } from '../../core/wishes/wish.model';
 import {
   wishDurationPart,
   wishPendingAgePart,
@@ -30,14 +31,22 @@ describe('wishStatusKey / wishStatusTone', () => {
 });
 
 describe('wishReasonKey', () => {
-  it('explains the two known reasons and gives every other one the neutral line', () => {
-    expect(wishReasonKey({ status: 'presented', statusReason: 'expired' })).toBe(
-      'wishes.reason.expired',
-    );
-    expect(wishReasonKey({ status: 'failed', statusReason: 'unconfirmed_start' })).toBe(
-      'wishes.reason.unconfirmed_start',
-    );
-    expect(wishReasonKey({ status: 'presented', statusReason: 'already_in_set' })).toBe(
+  it('gives each of the ten presented and the five failed reasons its own key (AK104)', () => {
+    for (const reason of WISH_PRESENTED_REASONS) {
+      expect(wishReasonKey({ status: 'presented', statusReason: reason })).toBe(
+        `wishes.reason.${reason}`,
+      );
+    }
+    for (const reason of WISH_FAILED_REASONS) {
+      expect(wishReasonKey({ status: 'failed', statusReason: reason })).toBe(
+        `wishes.reason.${reason}`,
+      );
+    }
+    expect(WISH_PRESENTED_REASONS.length + WISH_FAILED_REASONS.length).toBe(15);
+  });
+
+  it('gives a reason of a newer server the neutral line', () => {
+    expect(wishReasonKey({ status: 'presented', statusReason: 'something_new' })).toBe(
       'wishes.reason.other',
     );
   });

@@ -1,5 +1,9 @@
 import { pluralKey } from '../../core/i18n/plural';
-import type { Wish } from '../../core/wishes/wish.model';
+import {
+  WISH_FAILED_REASONS,
+  WISH_PRESENTED_REASONS,
+  type Wish,
+} from '../../core/wishes/wish.model';
 import { remainingTime } from '../../core/wishes/wish-view';
 import type { StatusBadgeTone } from '../../shared/ui/status-badge';
 
@@ -20,8 +24,11 @@ const KNOWN_STATUSES: ReadonlySet<string> = new Set([
   'merged',
 ]);
 
-/** The reasons K3 explains in words; every other one renders the neutral line (plan 2.3, 2.10). */
-const EXPLAINED_REASONS: ReadonlySet<string> = new Set(['expired', 'unconfirmed_start']);
+/** The reasons that have their own sentence (AK104): all `presented` and all `failed` ones; anything else reads `other`. */
+const EXPLAINED_REASONS: ReadonlySet<string> = new Set<string>([
+  ...WISH_PRESENTED_REASONS,
+  ...WISH_FAILED_REASONS,
+]);
 
 /** A translation key with its parameters. */
 export interface TextPart {

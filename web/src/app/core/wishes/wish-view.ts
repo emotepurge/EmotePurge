@@ -13,7 +13,7 @@ export type WishRuleInput = Pick<
   Wish,
   'status' | 'statusReason' | 'slotId' | 'slotAddedAtUtc' | 'expiresAtUtc' | 'mode'
 > &
-  Partial<Pick<Wish, 'source' | 'linkOrigin'>>;
+  Partial<Pick<Wish, 'source' | 'linkOrigin' | 'botOwned' | 'removalQueuedAtUtc'>>;
 
 /**
  * Whether the wish knows its 7TV emote. An open wish captured in chat may not yet: it carries `''` in
@@ -211,7 +211,9 @@ export type WishAction =
   | 'approve'
   | 'reject'
   | 'unlink'
-  | 'delete';
+  | 'delete'
+  | 'recheck'
+  | 'botRemove';
 
 /** The actions that write to 7TV (the stars of the plan table); they vanish on a coarse pointer. */
 const SEVEN_TV_ACTIONS: ReadonlySet<WishAction> = new Set<WishAction>(['add7tv', 'remove']);
@@ -227,7 +229,8 @@ export function isConfirmedAction(action: WishAction): boolean {
     action === 'close' ||
     action === 'reject' ||
     action === 'unlink' ||
-    action === 'delete'
+    action === 'delete' ||
+    action === 'botRemove'
   );
 }
 
@@ -253,6 +256,36 @@ const ADOPT_REASONS: ReadonlySet<string> = new Set<WishStatusReason>([
   'unconfirmed',
   'already_in_set',
 ]);
+
+/** The reasons a `presented` bot-owned wish may be removed by the bot (spec 5, AK105). */
+const BOT_REMOVE_REASONS: ReadonlySet<string> = new Set<WishStatusReason>([
+  'protected',
+  'coverage_gap',
+  'bot_unavailable',
+]);
+
+/**
+ * "Let the bot remove it": a bot-owned wish presented for one of three reasons whose removal is not
+ * queued yet. It does not depend on `mode`: with the bot unavailable the server answers 409 and the
+ * page says so (AK105). A discarded order (extension, fallback) clears the queue stamp, and the
+ * action stands again.
+ */
+export function canBotRemove(wish: WishRuleInput): boolean {
+  return (
+    wish.status === 'presented' &&
+    wish.botOwned === true &&
+    wish.statusReason !== null &&
+    BOT_REMOVE_REASONS.has(wish.statusReason) &&
+    !wish.removalQueuedAtUtc
+  );
+}
+
+/** The bot's removal of this wish is ordered and not done: the row says so instead of offering it again. */
+export function botRemovalQueued(
+  wish: Pick<Wish, 'status'> & Partial<Pick<Wish, 'removalQueuedAtUtc'>>,
+): boolean {
+  return !!wish.removalQueuedAtUtc && (wish.status === 'presented' || wish.status === 'active');
+}
 
 /**
  * The ordered actions of a row. Constructive actions come first, the destroying one (close) last,
@@ -280,9 +313,13 @@ export function wishActions(wish: WishRuleInput): WishAction[] {
       return [
         ...(hasExpiry ? (['extend'] as const) : []),
         'keep',
+        ...(wish.statusReason === 'unconfirmed' && wish.mode === 'bot'
+          ? (['recheck'] as const)
+          : []),
         ...(wish.statusReason !== null && ADOPT_REASONS.has(wish.statusReason)
           ? (['adopt'] as const)
           : []),
+        ...(canBotRemove(wish) ? (['botRemove'] as const) : []),
         ...(hasSlot ? (['remove'] as const) : []),
         ...(hasSlot ? [] : (['close'] as const)),
       ];

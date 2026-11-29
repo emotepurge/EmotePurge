@@ -22,6 +22,8 @@ const ALL_ACTIONS: ReadonlySet<WishAction> = new Set<WishAction>([
   'remove',
   'reAdd',
   'delete',
+  'recheck',
+  'botRemove',
 ]);
 
 const LABEL = de.wishes.actions;
@@ -621,6 +623,91 @@ describe('WishRow', () => {
       button(LABEL.reject).click();
       button(LABEL.approve).click();
       expect(emitted).toEqual(['reject', 'approve']);
+    });
+  });
+
+  describe('the bot (plan 2.8)', () => {
+    const queued = '2026-11-18T11:30:00Z';
+
+    it('marks "bot removes at expiry" on an active wish exactly when it is bot-owned, whatever the mode', () => {
+      const text = de.wishes.bot.row.removesAtExpiry;
+      for (const mode of ['bot', 'manual']) {
+        render(wish({ status: 'active', botOwned: true, mode }));
+        expect(fixture.nativeElement.textContent).toContain(text);
+      }
+      render(wish({ status: 'active', botOwned: false, mode: 'bot' }));
+      expect(fixture.nativeElement.textContent).not.toContain(text);
+    });
+
+    it('says the bot adds an approved bot wish, in place of the way through 7TV', () => {
+      render(wish({ status: 'approved', mode: 'bot', slotId: null, expiresAtUtc: null }));
+      const text = fixture.nativeElement.textContent;
+      expect(text).toContain(de.wishes.bot.row.approved);
+      expect(text).not.toContain(de.wishes.row.sevenTvHint);
+      expect(names()).toEqual([]);
+    });
+
+    it('keeps the way through 7TV and the manual actions on an approved wish of a manual row', () => {
+      render(wish({ status: 'approved', mode: 'manual', slotId: null, expiresAtUtc: null }));
+      expect(fixture.nativeElement.textContent).toContain(de.wishes.row.sevenTvHint);
+      expect(fixture.nativeElement.textContent).not.toContain(de.wishes.bot.row.approved);
+      expect(names()).toContain(LABEL.add7tv);
+    });
+
+    it('says that 7TV has not yet confirmed an unconfirmed wish', () => {
+      render(wish({ status: 'unconfirmed', mode: 'bot', expiresAtUtc: null }));
+      expect(fixture.nativeElement.textContent).toContain(de.wishes.bot.row.unconfirmed);
+    });
+
+    it('offers botRemove until the removal is ordered, says "removing" meanwhile, and offers it again once the order is discarded', () => {
+      const presented = wish({
+        status: 'presented',
+        statusReason: 'protected',
+        botOwned: true,
+        mode: 'bot',
+      });
+      render(presented);
+      expect(names()).toContain(LABEL.botRemove);
+      expect(fixture.nativeElement.textContent).not.toContain(de.wishes.bot.row.removing);
+
+      render({ ...presented, removalQueuedAtUtc: queued });
+      expect(names()).not.toContain(LABEL.botRemove);
+      expect(fixture.nativeElement.textContent).toContain(de.wishes.bot.row.removing);
+
+      // An extension or the fallback discarded the order: the stamp is empty again.
+      render({ ...presented, removalQueuedAtUtc: null });
+      expect(names()).toContain(LABEL.botRemove);
+      expect(fixture.nativeElement.textContent).not.toContain(de.wishes.bot.row.removing);
+    });
+
+    it('does not say "removing" once the wish is removed', () => {
+      render(wish({ status: 'removed', botOwned: true, removalQueuedAtUtc: queued, slotId: null }));
+      expect(fixture.nativeElement.textContent).not.toContain(de.wishes.bot.row.removing);
+    });
+
+    it('stands botRemove in the destroying group before remove, and recheck among the building ones; both on a phone', () => {
+      render(
+        wish({
+          status: 'presented',
+          statusReason: 'protected',
+          botOwned: true,
+          mode: 'bot',
+        }),
+        { coarse: true },
+      );
+      expect(names()).toEqual([LABEL.extend, LABEL.keep, LABEL.botRemove]);
+      render(wish({ status: 'presented', statusReason: 'unconfirmed', mode: 'bot' }), {
+        coarse: true,
+      });
+      expect(names()).toEqual([LABEL.extend, LABEL.keep, LABEL.recheck, LABEL.adopt]);
+    });
+
+    it('emits the two bot actions', () => {
+      render(wish({ status: 'presented', statusReason: 'unconfirmed', mode: 'bot' }));
+      button(LABEL.recheck).click();
+      render(wish({ status: 'presented', statusReason: 'protected', botOwned: true, mode: 'bot' }));
+      button(LABEL.botRemove).click();
+      expect(emitted).toEqual(['botRemove']);
     });
   });
 });
