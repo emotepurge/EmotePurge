@@ -293,10 +293,11 @@ describe('WishBotSection', () => {
       await settle();
 
       expect(opened).toHaveLength(1);
-      expect(button(T.activate)!.disabled).toBe(true);
+      expect(button(T.activate)!.getAttribute('aria-disabled')).toBe('true');
+      expect(button(T.activate)!.disabled).toBe(false);
       opened[0].closed.next(false);
       await settle();
-      expect(button(T.activate)!.disabled).toBe(false);
+      expect(button(T.activate)!.getAttribute('aria-disabled')).toBeNull();
     });
   });
 

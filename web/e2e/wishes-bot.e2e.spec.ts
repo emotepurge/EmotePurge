@@ -464,17 +464,12 @@ test.describe('wish emotes: bot mode activation (#488)', () => {
   });
 
   test('8: focus returns to the opener after the dialog closes', async ({ page }) => {
-    // Known gap: the section disables its button while the dialog is open (`busy`, pinned by the
-    // section's unit spec), and the CDK restores focus at the moment of closing, onto a disabled
-    // button, which refuses it. `test.fail` keeps the case honest: it turns red once the opener is
-    // focusable at that moment (then drop the annotation).
-    test.fail(true, 'the opener is disabled while the dialog is open, so focus is not restored');
     await setup(page);
     await page.goto(URL_SETTINGS);
     const open = await openDialog(page);
     await open.getByRole('button', { name: 'Abbrechen' }).click();
     await expect(dialog(page)).toHaveCount(0);
-    await expect(activateButton(page)).toBeFocused({ timeout: 2000 });
+    await expect(activateButton(page)).toBeFocused();
   });
 
   test.describe('on a touch device', () => {

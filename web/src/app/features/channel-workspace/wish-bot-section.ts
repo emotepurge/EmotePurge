@@ -108,7 +108,12 @@ export function wishBotView(
             }
             <p class="text-sm text-fg-secondary">{{ 'wishes.bot.intro' | transloco }}</p>
             <div>
-              <button type="button" appButton="outline" [disabled]="busy()" (click)="activate()">
+              <button
+                type="button"
+                appButton="outline"
+                [attr.aria-disabled]="busy() ? 'true' : null"
+                (click)="activate()"
+              >
                 {{ 'wishes.bot.activate' | transloco }}
               </button>
             </div>
