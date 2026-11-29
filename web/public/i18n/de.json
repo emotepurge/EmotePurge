@@ -2871,7 +2871,7 @@
       "coverage_gap": "Für die Laufzeit fehlen Chat-Daten, die Nutzung ist unsicher. Entscheide, ob das Emote bleibt.",
       "not_bot_owned": "Dieses Emote hat nicht der Bot hinzugefügt, deshalb entfernt er es nicht. Entscheide, ob es bleibt.",
       "ownership_lost": "Der Eintrag im Set hat sich seit dem Hinzufügen geändert, der Bot fasst ihn nicht an. Entscheide, ob das Emote bleibt.",
-      "unconfirmed": "Der Bot hat das Emote hinzugefügt, 7TV hat es aber nicht rechtzeitig bestätigt. Lass den Bot erneut prüfen oder verknüpfe den Eintrag.",
+      "unconfirmed": "Der Bot hat das Emote hinzugefügt, 7TV hat es aber nicht rechtzeitig bestätigt. Lass es erneut prüfen, falls der Eintrag das anbietet, oder verknüpfe den Eintrag.",
       "bot_unavailable": "Der Bot konnte das Emote nicht entfernen, weil er gerade nicht arbeiten kann. Entscheide, ob es bleibt.",
       "unconfirmed_start": "Wann das Emote ins Set kam, hat 7TV noch nicht bestätigt. Deshalb entscheidet hier ein Mensch.",
       "already_in_set": "Das Emote ist schon im Set. Verknüpfe den Eintrag mit dem Wunsch.",
@@ -3468,7 +3468,7 @@
         "active": "Der Bot erledigt Wünsche selbst.",
         "activeSince": "Aktiv seit {{since}}.",
         "fallback": "Der Bot pausiert gerade. Bis er wieder schreibt, werden Wünsche von Hand erledigt.",
-        "restricted": "Den Bot-Modus abschalten dürfen nur der Broadcaster, wer ihn aktiviert hat, und Admins."
+        "restricted": "Den Bot-Modus abschalten dürfen nur der Broadcaster, wer ihn aktiviert hat, und der Betreiber."
       },
       "unavailable": "Der Bot-Modus ist derzeit nicht verfügbar.",
       "cannotActivate": "Aktivieren dürfen der Broadcaster, der Betreiber und Moderatoren, die in 7TV Editor dieses Kanals sind.",

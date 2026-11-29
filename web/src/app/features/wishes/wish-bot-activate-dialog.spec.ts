@@ -130,6 +130,10 @@ describe('WishBotActivateDialog', () => {
     detect();
   }
 
+  it('stays open on browser back, so a locked step cannot be left that way', () => {
+    expect(ref.config.closeOnNavigation).toBe(false);
+  });
+
   describe('consent', () => {
     it('does not start a pass without the box', () => {
       const confirm = button('wishes.bot.dialog.confirm') as HTMLButtonElement;

@@ -72,9 +72,10 @@ function labelOf(request: Request): RequestLabel | null {
 }
 
 /**
- * AK100 over the whole file: every case records every request of the browser context, and after it
- * the token must stand in no request to `/api/**` (url, any header, body) and in the requests to
- * 7TV exactly at the mutation, as its `Authorization` header. It keeps recording once a token is in
+ * AK100 over the whole file: every case records every request of the browser context, whatever the
+ * host (the app, `/api/**`, 7tv.io, cdn.7tv.app, anything else), and after it the token must stand
+ * in no request (url, any header, body) except as the `Authorization` header of the editor
+ * mutation, which must carry exactly it and nowhere else. It keeps recording once a token is in
  * the session, which is the point.
  */
 const test = base.extend<{ recorder: Recorder }>({

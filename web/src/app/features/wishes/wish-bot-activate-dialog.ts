@@ -521,6 +521,8 @@ export function openWishBotActivateDialog(
 ): Observable<boolean> {
   const ref = openAppDialog<boolean, WishBotActivateDialogData>(dialog, WishBotActivateDialog, {
     data,
+    // Browser back must not close the dialog in a locked step.
+    closeOnNavigation: false,
   });
   // The CDK clears `componentInstance` on close, so keep the instance from now.
   const instance = ref.componentInstance as WishBotActivateDialog | null;

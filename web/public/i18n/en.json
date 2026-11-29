@@ -2871,7 +2871,7 @@
       "coverage_gap": "Chat data is missing for the run time, so the usage is uncertain. Decide whether the emote stays.",
       "not_bot_owned": "The bot did not add this emote, so it does not remove it. Decide whether it stays.",
       "ownership_lost": "The entry in the set has changed since it was added, so the bot leaves it alone. Decide whether the emote stays.",
-      "unconfirmed": "The bot added the emote, but 7TV did not confirm it in time. Ask the bot to check again or link the entry.",
+      "unconfirmed": "The bot added the emote, but 7TV did not confirm it in time. Have it checked again if the entry offers that, or link the entry.",
       "bot_unavailable": "The bot could not remove the emote because it cannot work right now. Decide whether it stays.",
       "unconfirmed_start": "7TV has not yet confirmed when the emote entered the set, so a person decides here.",
       "already_in_set": "The emote is already in the set. Link the entry to the wish.",
@@ -3468,7 +3468,7 @@
         "active": "The bot handles wishes on its own.",
         "activeSince": "Active since {{since}}.",
         "fallback": "The bot is paused for now. Until it writes again, wishes are handled by hand.",
-        "restricted": "Only the broadcaster, whoever activated the bot, and admins can switch bot mode off."
+        "restricted": "Only the broadcaster, whoever activated the bot, and the operator can switch bot mode off."
       },
       "unavailable": "Bot mode is currently not available.",
       "cannotActivate": "Bot mode can be activated by the broadcaster, the operator and moderators who are 7TV editors of this channel.",

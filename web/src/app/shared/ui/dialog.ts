@@ -18,6 +18,8 @@ export interface AppDialogOptions<D> {
    * short action phrase ("Channel verlassen"), never the message itself.
    */
   ariaLabel?: string;
+  /** Pass `false` for a dialog with a locked step, so browser back cannot close it. CDK default: true. */
+  closeOnNavigation?: boolean;
 }
 
 /**
@@ -36,6 +38,9 @@ export function openAppDialog<R, D = unknown>(
 ): DialogRef<R> {
   return dialog.open<R, D>(component, {
     data: options.data,
+    ...(options.closeOnNavigation === undefined
+      ? {}
+      : { closeOnNavigation: options.closeOnNavigation }),
     backdropClass: 'app-dialog-backdrop',
     panelClass: 'app-dialog-panel',
     ...(options.ariaLabel ? { ariaLabel: options.ariaLabel } : { ariaLabelledBy: DIALOG_TITLE_ID }),
