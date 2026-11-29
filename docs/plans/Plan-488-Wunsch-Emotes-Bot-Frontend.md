@@ -1093,7 +1093,8 @@ Nach dem Durchgang: Protokoll schreiben; die Antwortformen und das Ergebnis zu P
 - **Offene K5-Tabs nach dem Rollback** (2.12): Sie zeigen „Seite neu laden“ und senden weder an 7TV noch an die K4-Routen.
   Der Identitätsschutz kann so nicht still entfallen: Die geschützte Route gibt es im alten Image nicht.
 - Der Bot-Schalter auf Prod bleibt aus, bis der Betreiber den Pilot freigibt (Spec Abschnitt 12, Punkte 7 bis 9); mit
-  ausgeschaltetem Schalter zeigt K5 auf Prod nichts (2.6, erste Zeile).
+  ausgeschaltetem Schalter zeigt K5 auf Prod nur in Kanälen aus `WISHES_PILOT_CHANNEL_IDS` einen Satz „derzeit nicht
+  verfügbar“, sonst nichts (2.6, erste Zeile).
 - Vor dem Merge: Opus-Review, `/codex:review --model gpt-6.2-sol` über den Branch, Ergebnis dem Betreiber vorlegen. Der Merge
   gehört dem Betreiber.
 

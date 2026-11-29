@@ -2221,7 +2221,7 @@ the owner of the channel does two things:
 2. As the broadcaster, a 7TV editor of the channel or a global admin, call `POST /api/channels/<name>/wishes/bot/activation`
    with the body `{ "expectedBotSevenTvUserId": "<bot 7TV id>", "expectedTwitchChannelId": "<channel Twitch id>" }`
    (both from `GET …/wishes/bot`; answers 202 with `activationPending: true`). The older `…/wishes/bot/activate` stays
-   reachable but binds no identities; use it only after the checks under "Upgrade and rollback (#488)". The worker accepts the invitation, reads the editor state and
+   reachable but binds no identities; use it only on an image from before child 5 (see "Not recommended" under "Upgrade and rollback (#488)" for the race on the child-5 image). The worker accepts the invitation, reads the editor state and
    confirms the activation, normally within a minute. The call needs the caller to be covered by the pilot list (a
    global admin by id is always covered), else 403 `wish_bot_channel_not_listed`.
 
@@ -2378,7 +2378,8 @@ new rollout. **No migration**, no new configuration, no new audit action. New: t
 `POST …/wishes/bot/activation` (protected by expected identities), `DELETE …/wishes/bot/request` (withdraws a pending
 request only), four fields on `GET …/wishes/bot` (`mode`, `twitchChannelId`, `ownerSevenTvUserId`, `ownerLookup`) and the
 error code `wish_bot_account_changed`. `…/wishes/bot/activate` and `DELETE …/wishes/bot` are unchanged. With the bot
-switch off nothing of this shows in the UI.
+switch off, nothing of this shows in the UI of a channel that is not listed in `WISHES_PILOT_CHANNEL_IDS`; for a listed
+channel the section shows a sentence that bot mode is currently not available.
 
 *Upgrade:* swap the api image. A tab opened before the swap has no bot UI; nothing to do. A tab opened before a
 **rollback** shows "reload the page" and sends nothing to 7TV or to the K4 routes (the protected route does not exist in
@@ -2393,8 +2394,8 @@ the old image).
    open request:
 
    ```sql
-   SELECT "ChannelId" FROM "ChannelWishSettings"
-   WHERE "BotActivationRequestedAtUtc" IS NOT NULL AND NOT "BotModeEnabled";
+   SELECT c."ChannelName" FROM "ChannelWishSettings" s JOIN "Channels" c ON c."Id" = s."ChannelId"
+   WHERE s."BotActivationRequestedAtUtc" IS NOT NULL AND NOT s."BotModeEnabled";
    ```
 
    Afterwards check `activationError` of each channel via `GET …/wishes/bot`: `invitation_accepted_after_abort` means the
