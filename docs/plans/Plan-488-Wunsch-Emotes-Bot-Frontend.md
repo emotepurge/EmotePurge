@@ -694,7 +694,7 @@ Subagent (Sonnet) mit diesem Plan und endet mit einem eigenen Commit (Convention
 `npm --prefix web test -- --watch=false`, `npm --prefix web run lint`, `npm --prefix web run format`. Specs nach Regel 12:
 Verhalten, nicht Vorlage.
 
-### T1 (Backend): `GET …/wishes/bot` mit Modus, Twitch-ID und Inhaber-ID
+### Task T1 (Backend): `GET …/wishes/bot` mit Modus, Twitch-ID und Inhaber-ID
 
 Dateien: `Core/Services/IWishBotService.cs` (DTO, Signatur), `Core/Entities/WishStatus.cs` (Konstanten für `ownerLookup`),
 `Infrastructure/Services/WishBotService.cs`, `Api/Endpoints/WishBotEndpoints.cs`,
@@ -713,7 +713,7 @@ Kanalzeile** (`IsBotActive = false`: der Read findet sie über den Namen wie heu
 Zeile der Abbildungstabelle aus 2.1 (a), darunter `Ok` ohne ID und `BudgetExhausted`; ohne Parameter kein Aufruf
 des Listendienstes (Substitut zählt); Wire-Form der Route mit und ohne Parameter.
 
-### T2 (Backend): geschützte Aktivierungsroute, Zurückziehen, neuer Code
+### Task T2 (Backend): geschützte Aktivierungsroute, Zurückziehen, neuer Code
 
 Dateien: `IWishBotService.cs`, `IWishService.cs` (`WishOutcome`, `WishCommandResult.ActivationRequestedAtUtc`), `WishBotService.cs`, `WishBotEndpoints.cs`,
 `WishEndpoints.cs` (`MapResult`), `Api/Validation/ApiErrorCodes.cs`, `web/src/app/core/i18n/api-error.ts`, beide Locales,
@@ -751,7 +751,7 @@ Settings-Filter abgefangen hätte); `DELETE …/wishes/bot` antwortet demselben 
 weiter einen leeren Körper und antwortet 202 in der alten Form. Token-Grenze: Weder Anfrage- noch Antwortform der Routen hat
 ein Feld für Token-Material.
 
-### T3 (Web): Modell, Routen, sequenzierter Leser
+### Task T3 (Web): Modell, Routen, sequenzierter Leser
 
 Dateien: `core/wishes/wish.model.ts`, `wish.service.ts` (+ Spec), neu `core/wishes/wish-bot-state-reader.ts` (+ Spec).
 Abhängig von: T1, T2.
@@ -771,7 +771,7 @@ Dokument; Kanalwechsel; Moduswechsel wird genau einmal je Wechsel gemeldet, nich
 405 ohne bekannten Code, HTML-Antwort mit 200, DTO ohne `mode` zählen; 404 mit `channel_not_found` oder `wishes_disabled`
 nicht. Kein Aufruf dieser Task trifft `…/wishes/bot/activate`.
 
-### T4 (Web): Editor-Dienst und Arbiter-Teilnehmer
+### Task T4 (Web): Editor-Dienst und Arbiter-Teilnehmer
 
 Dateien: neu `core/seven-tv/seven-tv-editor.service.ts` (+ Spec), `seven-tv-run-engine.ts` (+ Spec: `rateLimitRetries`,
 `RunFailure.rateLimited`, neue `SkipReasonKey`-Werte), `seven-tv-run-arbiter.ts` (+ Spec, Wert `'editor'`), beide Locales
@@ -799,7 +799,7 @@ zu `BotAccountEditorEntry.Of`; fremder Inhaber; doppelter Eintrag; kein `Authori
 während Vorbereitung, Lauf und Abwicklung, ohne Lücke zwischen den Phasen; jedes Signal fällt nach seiner Höchstdauer von
 selbst.
 
-### T5 (Web): Aktivierungsablauf
+### Task T5 (Web): Aktivierungsablauf
 
 Dateien: neu `core/wishes/wish-bot-activation.ts` (+ Spec). Abhängig von: T3, T4.
 
@@ -844,7 +844,7 @@ Tests (gefälschte Zeit, `HttpTestingController`, Live-Stub über `EVENT_SOURCE_
   Zerstören des Ablaufs in jeder Phase gibt den Anspruch frei.
 - AK100: Kein Aufruf des Wunsch-Dienstes bekommt das Token.
 
-### T6 (Web): Aktivierungsdialog
+### Task T6 (Web): Aktivierungsdialog
 
 Dateien: neu `features/wishes/wish-bot-activate-dialog.ts` (+ Spec), `shared/ui/sheet-drag.ts` (+ Spec), beide Locales.
 Abhängig von: T5.
@@ -861,7 +861,7 @@ die genannten Folgeknöpfe; Rückgabe `true` nur bei `confirmed` (nicht bei
 montiert. `SheetDrag`: ein Zug über die
 Schwelle schließt bei gesetztem `disableClose` nicht und federt zurück, ohne es schließt er wie bisher.
 
-### T7 (Web): Abschnitt „Bot-Modus“
+### Task T7 (Web): Abschnitt „Bot-Modus“
 
 Dateien: neu `features/channel-workspace/wish-bot-section.ts` (+ Spec), `wish-settings-section.ts` (+ Spec),
 `channel-settings-page.ts`, beide Locales. Abhängig von: T3, T6.
@@ -877,7 +877,7 @@ verspäteter „offen“-Stand nach dem Zurückziehen ändert nichts; „Erneut 
 Zurückziehen gegen 404 ohne Code → Hinweis, **kein** Ausweichen auf `DELETE …/wishes/bot`; ein Notaus ohne Ereignis erscheint nach dem 60-s-Takt als Rückfall;
 `botModeAvailable = false` bei `mode = fallback` zeigt den Rückfall (AK103).
 
-### T8 (Web): Karten und Wünsche-Seite
+### Task T8 (Web): Karten und Wünsche-Seite
 
 Dateien: `core/wishes/wish-view.ts` (+ Spec), `features/wishes/wish-labels.ts` (+ Spec), `wish-row.ts` (+ Spec),
 `channel-wishes-page.ts` (+ Spec), neu `core/wishes/wish-reason-locales.spec.ts`, beide Locales. Abhängig von: T3.
@@ -895,7 +895,7 @@ Meldung, `botRemove` erst nach Bestätigung, Rückfallhinweis genau bei `mode = 
 **Moduswechsel ohne `wish.changed`** (Notaus, während ein freigegebener Bot-Wunsch sichtbar ist): Hinweis erscheint, „Offen“,
 „Laufend“ und die Zusammenfassung werden genau einmal neu geladen, und der Wunsch zeigt danach „In 7TV hinzufügen“.
 
-### T9 (Web): Playwright
+### Task T9 (Web): Playwright
 
 Dateien: neu `web/e2e/wishes-bot.e2e.spec.ts`, `web/e2e/support/mocks.ts`. Abhängig von: T6 bis T8. Importe aus
 `e2e/support/test.ts`; 7tv.io über `page.route('https://7tv.io/v4/gql', …)`; `page.clock.install()` vor `goto`, `runFor`
@@ -937,7 +937,7 @@ bewusst weiter, nachdem ein Token in der Sitzung liegt (Fälle 2 bis 13).
 Gate zusätzlich: `npm --prefix web run e2e`, ohne Api auf `:5151`. Rote Fälle quer durch fremde Dateien zuerst auf eine
 laufende Api oder Speicherdruck prüfen, dann die Suite allein wiederholen.
 
-### T10: Gates und Doku-Abschluss
+### Task T10: Gates und Doku-Abschluss
 
 Abhängig von: T1 bis T9.
 
@@ -959,7 +959,7 @@ Abhängig von: T1 bis T9.
   `SheetDrag` achtet `disableClose`; Wiederherstellung nach einer mehrdeutigen Antwort liest nur). Der Backend-Eintrag steht
   schon in T2.
 
-### T11: Live-Durchgang AK107 und Regel 16 (Betreiber am Browser, Agent begleitet)
+### Task T11: Live-Durchgang AK107 und Regel 16 (Betreiber am Browser, Agent begleitet)
 
 Abhängig von: T10. Ablauf in Abschnitt 5. Ergebnis: `docs/nachtlaeufe/live-488-<Datum>.md`, Nachtrag in DECISIONS zu den
 offenen Probe-Punkten, Statuszeilen aus T10 nachgezogen.
