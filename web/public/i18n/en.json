@@ -3332,6 +3332,7 @@
       },
       "dialog": {
         "title": "Activate bot mode",
+        "channel": "Channel: {{ name }}",
         "intro": "The wish bot adds wish emotes to this channel's set itself and takes them out again. For that the bot account has to be an editor of this channel in 7TV; if it is not entered there yet, you enter it with your own 7TV token. Please read the three points before you confirm.",
         "statement": {
           "removes": "The bot removes wish emotes from the set by itself when they expire.",

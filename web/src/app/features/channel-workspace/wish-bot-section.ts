@@ -51,11 +51,11 @@ export function wishBotView(
   if (state.activationPending) {
     return 'pending';
   }
-  if (botModeAvailable) {
-    return state.canActivate === false ? 'notAllowed' : 'off';
-  }
-  if (state.listed && !state.available) {
+  if (!state.available && (state.listed || botModeAvailable)) {
     return 'unavailable';
+  }
+  if (state.listed || botModeAvailable) {
+    return state.canActivate === false ? 'notAllowed' : 'off';
   }
   // A stored reason still deserves its sentence, without a button.
   return state.activationError !== null ? 'unavailable' : 'hidden';

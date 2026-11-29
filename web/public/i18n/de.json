@@ -3332,6 +3332,7 @@
       },
       "dialog": {
         "title": "Bot-Modus aktivieren",
+        "channel": "Kanal: {{ name }}",
         "intro": "Der Wunsch-Bot trägt Wunsch-Emotes selbst ins Set dieses Kanals ein und nimmt sie wieder heraus. Dafür muss das Bot-Konto in 7TV Editor dieses Kanals sein; falls es dort noch nicht eingetragen ist, trägst du es mit deinem eigenen 7TV-Token ein. Bitte lies die drei Punkte, bevor du bestätigst.",
         "statement": {
           "removes": "Der Bot entfernt Wunsch-Emotes bei Ablauf selbst aus dem Set.",

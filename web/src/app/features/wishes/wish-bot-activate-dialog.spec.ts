@@ -134,6 +134,35 @@ describe('WishBotActivateDialog', () => {
     expect(ref.config.closeOnNavigation).toBe(false);
   });
 
+  describe('browser back', () => {
+    function back(): void {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      detect();
+    }
+
+    it('closes the dialog in the consent step', () => {
+      back();
+
+      expect(result).toEqual({ value: false, closed: true });
+    });
+
+    it('stays open in a locked step and closes once the flow is back at the consent', () => {
+      flow.show({ kind: 'preparing' } as WishBotActivationStep, [], true);
+      detect();
+
+      back();
+      expect(result.closed).toBe(false);
+
+      flow.show({ kind: 'consent' });
+      detect();
+      expect(result).toEqual({ value: false, closed: true });
+    });
+
+    it('names the channel in the consent step', () => {
+      expect(dialog().textContent).toContain('olaf');
+    });
+  });
+
   describe('consent', () => {
     it('does not start a pass without the box', () => {
       const confirm = button('wishes.bot.dialog.confirm') as HTMLButtonElement;

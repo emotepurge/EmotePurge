@@ -1838,6 +1838,11 @@ describe('ChannelWishesPage', () => {
       return { data: config.data };
     }
 
+    const buttonsOf = (fixture: ComponentFixture<ChannelWishesPage>, label: string): number =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].filter(
+        (b) => b.textContent?.trim() === label,
+      ).length;
+
     const fallbackHint = (fixture: ComponentFixture<ChannelWishesPage>): boolean =>
       (fixture.nativeElement.textContent as string).includes(de.wishes.bot.fallback.hint);
 
@@ -1857,6 +1862,33 @@ describe('ChannelWishesPage', () => {
       expect(actions).toEqual([expect.objectContaining({ name: 'botRemove', id: 1 })]);
       actions[0].answer.next(presentedByBot(1, { removalQueuedAtUtc: '2026-11-29T10:00:00Z' }));
       expect(calls('open')).toHaveLength(2);
+    });
+
+    it('offers neither bot action while the reader answer has no mode (version mismatch)', () => {
+      const fixture = create();
+      settle(fixture, [
+        presentedByBot(1),
+        wish(2, { status: 'presented', statusReason: 'unconfirmed', mode: 'bot' }),
+      ]);
+      expect(buttonsOf(fixture, de.wishes.actions.botRemove)).toBeGreaterThan(0);
+
+      const { mode: _mode, ...withoutMode } = botState();
+      answerBot(fixture, withoutMode as unknown as WishBotChannel);
+
+      expect(buttonsOf(fixture, de.wishes.actions.botRemove)).toBe(0);
+      expect(buttonsOf(fixture, de.wishes.actions.recheck)).toBe(0);
+    });
+
+    it('sends nothing for a bot removal confirmed after a version mismatch', () => {
+      const fixture = create();
+      settle(fixture, [presentedByBot(1)]);
+      buttonIn(section(fixture, 'open'), de.wishes.actions.botRemove).click();
+
+      const { mode: _mode, ...withoutMode } = botState();
+      answerBot(fixture, withoutMode as unknown as WishBotChannel);
+      close(dialogs[0], true);
+
+      expect(actions).toEqual([]);
     });
 
     it('sends the bot recheck at once, without a confirmation', () => {

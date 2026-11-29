@@ -1,4 +1,5 @@
 import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
+import { Location } from '@angular/common';
 import {
   Component,
   ElementRef,
@@ -8,6 +9,7 @@ import {
   computed,
   effect,
   inject,
+  DestroyRef,
   untracked,
   viewChild,
 } from '@angular/core';
@@ -207,6 +209,9 @@ function rereadOf(step: WishBotActivationStep): WishBotEditorReread | null {
 
       @switch (step().kind) {
         @case ('consent') {
+          <p class="text-sm font-medium text-fg-body" data-testid="wish-bot-dialog-channel">
+            {{ 'wishes.bot.dialog.channel' | transloco: { name: data.channelName } }}
+          </p>
           <p class="text-sm text-fg-secondary">{{ 'wishes.bot.dialog.intro' | transloco }}</p>
           <ul class="list-disc space-y-1 pl-5 text-sm text-fg-body">
             <li data-statement="removes">
@@ -327,6 +332,7 @@ export class WishBotActivateDialog {
   protected readonly data = inject<WishBotActivateDialogData>(DIALOG_DATA);
   protected readonly dialogRef = inject<DialogRef<boolean>>(DialogRef);
 
+  private readonly location = inject(Location);
   private readonly pointerMode = inject(PointerModeService);
   private readonly tokenService = inject(SevenTvTokenService);
 
@@ -393,6 +399,26 @@ export class WishBotActivateDialog {
   });
 
   constructor() {
+    // Browser back (popstate) with `closeOnNavigation: false`: close at once when nothing is in
+    // flight; in a locked step remember it and close as soon as the flow is back at consent or token.
+    let leftWhileLocked = false;
+    const unsubscribe = this.location.subscribe(() => {
+      if (this.flow.closeLocked()) {
+        leftWhileLocked = true;
+        return;
+      }
+      this.dialogRef.close(false);
+    });
+    inject(DestroyRef).onDestroy(() => unsubscribe.unsubscribe());
+    effect(() => {
+      const kind = this.flow.step().kind;
+      const locked = this.flow.closeLocked();
+      if (leftWhileLocked && !locked && (kind === 'consent' || kind === 'token')) {
+        leftWhileLocked = false;
+        untracked(() => this.dialogRef.close(false));
+      }
+    });
+
     // Closing is locked while the flow holds a deadline step. Escape, the backdrop and the sheet drag
     // read `disableClose` at the moment they fire, so it is a live read of the flow's signal rather
     // than a copy an effect refreshes later: between a step entering a locked state and the next

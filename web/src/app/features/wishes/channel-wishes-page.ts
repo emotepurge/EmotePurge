@@ -634,7 +634,7 @@ type PinnedState =
         <app-wish-row
           [wish]="wish"
           [now]="now()"
-          [offered]="offered"
+          [offered]="offeredNow()"
           [coarse]="isCoarse()"
           [sevenTvLocked]="sevenTvLocked()"
           [lockDescriptionId]="lockDescriptionId()"
@@ -694,6 +694,13 @@ export class ChannelWishesPage {
   protected readonly isCoarse = inject(PointerModeService).isCoarse;
 
   protected readonly offered = OFFERED_ACTIONS;
+
+  /** While the bot state is unreadable (version mismatch) neither bot action is offered (plan 2.12, 6). */
+  protected readonly offeredNow = computed<ReadonlySet<WishAction>>(() =>
+    this.botReader.versionMismatch()
+      ? new Set([...OFFERED_ACTIONS].filter((a) => a !== 'recheck' && a !== 'botRemove'))
+      : OFFERED_ACTIONS,
+  );
   protected readonly lockId = WISH_RUN_LOCK_ID;
 
   private readonly channel = computed(() => normalizeChannelName(this.channelName()));
@@ -1058,7 +1065,7 @@ export class ChannelWishesPage {
   }
 
   protected onAction(sectionId: SectionId, wish: Wish, action: WishAction): void {
-    if (!this.offered.has(action) || this.pendingIds().has(wish.id)) {
+    if (!this.offeredNow().has(action) || this.pendingIds().has(wish.id)) {
       return;
     }
     if (action === 'adopt') {
@@ -1101,7 +1108,8 @@ export class ChannelWishesPage {
       message: this.transloco.translate(`wishes.confirm.${action}`, { name }),
       confirmLabel: this.transloco.translate(`wishes.actions.${action}`),
     }).closed.subscribe((confirmed) => {
-      if (confirmed) {
+      // A confirmation opened before a version mismatch must not send a stale bot command.
+      if (confirmed && this.offeredNow().has(action)) {
         this.runAction(sectionId, wish, action);
       }
     });

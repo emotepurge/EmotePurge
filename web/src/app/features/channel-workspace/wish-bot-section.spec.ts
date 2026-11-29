@@ -176,6 +176,28 @@ describe('WishBotSection', () => {
       expect(el().querySelectorAll('button')).toHaveLength(0);
     });
 
+    it('says "not available" without a button when the bot cannot serve a channel, flag or list alone', async () => {
+      getBot.mockReturnValue(of(bot({ listed: false, available: false })));
+      await create(true);
+
+      expect(text()).toContain(T.unavailable);
+      expect(el().querySelectorAll('button')).toHaveLength(0);
+    });
+
+    it('offers the activation for a listed, available channel without the permissions flag', async () => {
+      getBot.mockReturnValue(of(bot({ listed: true, available: true })));
+      await create(false);
+
+      expect(button(T.activate)).toBeDefined();
+    });
+
+    it('offers the activation to an admin by id on an unlisted channel through the flag', async () => {
+      getBot.mockReturnValue(of(bot({ listed: false, available: true })));
+      await create(true);
+
+      expect(button(T.activate)).toBeDefined();
+    });
+
     it('offers the activation while off, with a stored reason above it', async () => {
       getBot.mockReturnValue(of(bot({ activationError: 'invitation_accepted_after_abort' })));
       await create();
