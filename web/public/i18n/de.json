@@ -3313,7 +3313,136 @@
           "editorPresent": "Das Bot-Konto ist schon Editor oder eingeladen.",
           "stateUnreadable": "Der Editor-Eintrag konnte gerade nicht bei 7TV geprüft werden. Bitte später erneut versuchen."
         }
-      }
+      },
+      "dialog": {
+        "title": "Bot-Modus aktivieren",
+        "intro": "Der Wunsch-Bot trägt Wunsch-Emotes selbst ins Set ein und nimmt sie wieder heraus. Dafür wird das Bot-Konto in 7TV als Editor deines Kanals eingetragen, mit deinem eigenen 7TV-Token. Bitte lies die drei Punkte, bevor du bestätigst.",
+        "statement": {
+          "removes": "Der Bot entfernt Wunsch-Emotes bei Ablauf selbst aus dem Set.",
+          "mods": "Alle Twitch-Mods des Kanals dürfen Wünsche freigeben und verlängern, auch ohne eigene 7TV-Rechte.",
+          "off": "Frist, Schutzschwelle und das Abschalten des Bot-Modus bleiben dir und dem Broadcaster vorbehalten. Trägst du den Bot in 7TV wieder aus, endet der Bot-Modus sofort, und offene Bot-Aktionen gehen an den manuellen Ablauf."
+        },
+        "consent": {
+          "label": "Ich habe die drei Punkte gelesen und will den Bot-Modus für diesen Kanal aktivieren.",
+          "missing": "Setze zuerst den Haken, um zu bestätigen."
+        },
+        "confirm": "Bestätigen",
+        "back": "Zurück",
+        "token": {
+          "heading": "7TV-Token eingeben",
+          "hint": "Das Token bleibt in diesem Browser und geht nur an 7TV, nie an Emote Purge. Dein Haken bleibt gesetzt."
+        },
+        "actions": {
+          "writeAgain": "Erneut eintragen",
+          "checkNow": "Jetzt prüfen",
+          "reread": "Erneut lesen",
+          "startAgain": "Nochmal starten",
+          "restart": "Neu beginnen",
+          "recheck": "Erneut prüfen"
+        },
+        "notice": {
+          "targetChanged": "Der Kanal oder das Bot-Konto hat sich geändert. Es wurde nichts eingetragen; bestätige bitte neu.",
+          "tokenInvalid": "7TV hat das Token nicht angenommen. Gib ein gültiges Token ein.",
+          "tokenChanged": "Das 7TV-Token wurde entfernt oder ersetzt. Gib es bitte erneut ein."
+        },
+        "invitationMayExist": "Eine Einladung an den Bot kann in 7TV schon bestehen. Trage den Bot dort wieder aus, falls du ihn nicht mehr willst.",
+        "status": {
+          "targeting": "Der Kanal und der Editor-Eintrag des Bots werden gelesen.",
+          "token": "Für den Eintrag in 7TV wird dein 7TV-Token gebraucht.",
+          "preparing": "Der Eintrag wird vorbereitet.",
+          "writing": "Der Bot wird bei 7TV als Editor eingetragen.",
+          "requesting": "Die Aktivierung wird an Emote Purge gesendet.",
+          "reconciling": "Die Antwort war unklar. Der Stand des Kanals wird gelesen.",
+          "rereading": "Der Stand wird neu gelesen.",
+          "observing": "Warte auf die Bestätigung durch den Worker, bis zu 60 Sekunden.",
+          "guidance": {
+            "absentCoarse": "Der Bot ist noch nicht eingetragen. Auf dem Handy trägt Emote Purge nichts bei 7TV ein.",
+            "needsRepair": "Der Bot ist schon eingetragen, aber ohne das Recht „Emote-Sets verwalten“.",
+            "unreadable": "Der Editor-Eintrag des Bots konnte gerade nicht bei 7TV gelesen werden."
+          },
+          "writeFailed": {
+            "lackingPrivileges": "7TV erlaubt dir nicht, Editoren zu verwalten. Der Bot wurde nicht eingetragen.",
+            "rejected": "7TV hat den Eintrag abgelehnt: {{message}}",
+            "rejectedNoText": "7TV hat den Eintrag abgelehnt.",
+            "unknown": "Ob der Bot eingetragen wurde, ist unklar. Es wird neu gelesen.",
+            "tokenInvalid": "7TV hat das Token nicht angenommen."
+          },
+          "skipped": {
+            "editorPresent": "Der Bot ist schon Editor oder eingeladen, es wurde nichts geschrieben.",
+            "stateUnreadable": "Der Editor-Eintrag konnte gerade nicht bei 7TV geprüft werden. Es wurde nichts geschrieben.",
+            "botUnavailable": "Das Bot-Konto ist gerade nicht verfügbar. Es wurde nichts gesendet."
+          },
+          "throttled": "7TV drosselt gerade. Der Bot wurde nicht eingetragen; versuche es später erneut.",
+          "notStarted": {
+            "busy": "Gerade läuft eine andere 7TV-Aktion. Es wurde nichts eingetragen.",
+            "timeout": "Die Vorbereitung hat zu lange gedauert. Es wurde nichts eingetragen.",
+            "botUnavailable": "Der Bot ist gerade nicht verfügbar.",
+            "forbidden": "Du darfst den Bot-Modus in diesem Kanal nicht aktivieren.",
+            "ownerUnknown": {
+              "none": "Der Inhaber des Kanals hat kein 7TV-Konto, der Bot kann nicht eingetragen werden.",
+              "unavailable": "Das 7TV-Konto des Kanal-Inhabers konnte gerade nicht ermittelt werden."
+            },
+            "unreadable": "Der Stand des Kanals konnte nicht gelesen werden. Es wurde nichts eingetragen.",
+            "channelRefused": "Der Kanal lässt den Bot-Modus gerade nicht zu."
+          },
+          "alreadyActive": {
+            "bot": "Der Bot-Modus ist in diesem Kanal schon aktiv.",
+            "fallback": "Der Bot-Modus ist in diesem Kanal schon aktiviert, der Bot schreibt gerade aber nicht.",
+            "other": "Der Bot-Modus ist in diesem Kanal schon aktiviert."
+          },
+          "requestOpen": "Für diesen Kanal liegt schon eine Aktivierungsanfrage. Sie wurde nicht von diesem Dialog gesendet.",
+          "requestOpenSince": "Für diesen Kanal liegt seit {{since}} eine Aktivierungsanfrage. Sie wurde nicht von diesem Dialog gesendet.",
+          "versionMismatch": "Diese Seite und die Api haben unterschiedliche Versionen. Der Bot-Modus kann so nicht aktiviert werden.",
+          "unresolved": {
+            "pending": "Unklar, ob die Anfrage ankam. Der Kanal zeigt: eine Anfrage ist offen.",
+            "active": "Unklar, ob die Anfrage ankam. Der Kanal zeigt: der Bot-Modus ist aktiv.",
+            "none": "Unklar, ob die Anfrage ankam. Der Kanal zeigt: es liegt keine Anfrage.",
+            "unreadable": "Unklar, ob die Anfrage ankam. Der Stand des Kanals ließ sich nicht lesen."
+          },
+          "confirmed": "Der Bot-Modus ist aktiv.",
+          "confirmedFallback": {
+            "none": "Aktiviert, aber der Bot schreibt gerade nicht.",
+            "not_editor": "Aktiviert, aber der Bot ist in 7TV kein Editor des Kanals mehr. Er schreibt gerade nicht.",
+            "not_listed": "Aktiviert, aber der Kanal ist für den Bot nicht freigegeben. Er schreibt gerade nicht.",
+            "invitation_pending": "Aktiviert, aber der Bot hat die Einladung noch nicht angenommen. Er schreibt gerade nicht.",
+            "bot_account_changed": "Aktiviert, aber das Bot-Konto hat gewechselt. Er schreibt gerade nicht.",
+            "other": "Aktiviert, aber der Bot schreibt gerade nicht."
+          },
+          "activationFailed": {
+            "not_editor": "Die Aktivierung ist gescheitert: Der Bot ist in 7TV kein Editor des Kanals.",
+            "invitation_not_accepted": "Die Aktivierung ist gescheitert: Der Bot hat die Einladung nicht angenommen.",
+            "bot_account_changed": "Die Aktivierung ist gescheitert: Das Bot-Konto hat gewechselt.",
+            "invitation_accept_unresolved": "Die Aktivierung ist gescheitert: Ob der Bot die Einladung angenommen hat, ist unklar.",
+            "invitation_accepted_after_abort": "Die Aktivierung ist gescheitert, der Bot hat die Einladung aber nachträglich angenommen. Trage ihn in 7TV aus, falls du ihn nicht willst.",
+            "other": "Die Aktivierung ist gescheitert."
+          },
+          "withdrawn": "Die Anfrage wurde zurückgezogen. Der Bot-Modus ist nicht aktiv.",
+          "replaced": "Die Anfrage wurde durch eine neuere ersetzt. Der Abschnitt im Kanal zeigt sie.",
+          "supersededActive": "Der Bot-Modus ist aktiv, aber nicht durch diese Anfrage.",
+          "unconfirmed": "Noch nicht bestätigt. Der Bot-Modus gilt nicht als aktiv. Bei einer frischen Einladung kann die Bestätigung einige Minuten dauern, bei unlesbarem 7TV länger; sie läuft im Hintergrund weiter."
+        },
+        "reread": {
+          "reading": "Der Editor-Eintrag wird neu gelesen.",
+          "usableEditor": "Neu gelesen: Der Bot ist schon Editor des Kanals. Du kannst die Aktivierung jetzt prüfen lassen.",
+          "usableInvitation": "Neu gelesen: Der Bot ist schon eingeladen. Du kannst die Aktivierung jetzt prüfen lassen.",
+          "absent": "Neu gelesen: Der Bot ist noch nicht eingetragen.",
+          "absentNoWrite": "Neu gelesen: Der Bot ist noch nicht eingetragen. Der Inhaber des Kanals oder ein Editor mit „Editoren verwalten“ muss ihn in 7TV eintragen.",
+          "unreadable": "Der Editor-Eintrag konnte nicht gelesen werden."
+        },
+        "guidance": {
+          "openProfile": "7TV-Profil des Bots öffnen",
+          "absentCoarse": {
+            "step1": "Öffne das 7TV-Profil des Bots (Link unten) an einem Rechner.",
+            "step2": "Trage den Bot dort als Editor deines Kanals ein, mit dem Recht „Emote-Sets verwalten“, oder starte hier am Rechner neu.",
+            "step3": "Lies danach hier neu."
+          },
+          "needsRepair": {
+            "step1": "Öffne in 7TV die Editoren deines Kanals und gib dem Bot das Recht „Emote-Sets verwalten“, oder trage ihn aus und beginne neu.",
+            "step2": "Lies danach hier neu."
+          }
+        }
+      },
+      "reload": "Bitte lade die Seite neu."
     },
     "add": {
       "starting": "Hinzufügen wird vorbereitet …",

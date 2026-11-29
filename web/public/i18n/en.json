@@ -3313,7 +3313,136 @@
           "editorPresent": "The bot account is already an editor or has been invited.",
           "stateUnreadable": "The editor entry could not be checked with 7TV just now. Please try again later."
         }
-      }
+      },
+      "dialog": {
+        "title": "Activate bot mode",
+        "intro": "The wish bot adds wish emotes to the set itself and takes them out again. For that the bot account is entered as an editor of your channel in 7TV, using your own 7TV token. Please read the three points before you confirm.",
+        "statement": {
+          "removes": "The bot removes wish emotes from the set by itself when they expire.",
+          "mods": "All Twitch mods of the channel may approve and extend wishes, even without 7TV rights of their own.",
+          "off": "Duration, protection threshold and switching bot mode off stay with you and the broadcaster. If you remove the bot from 7TV again, bot mode ends at once and open bot actions pass to the manual flow."
+        },
+        "consent": {
+          "label": "I have read the three points and want to activate bot mode for this channel.",
+          "missing": "Tick the box first to confirm."
+        },
+        "confirm": "Confirm",
+        "back": "Back",
+        "token": {
+          "heading": "Enter your 7TV token",
+          "hint": "The token stays in this browser and only goes to 7TV, never to Emote Purge. Your tick stays set."
+        },
+        "actions": {
+          "writeAgain": "Enter again",
+          "checkNow": "Check now",
+          "reread": "Read again",
+          "startAgain": "Start again",
+          "restart": "Start over",
+          "recheck": "Check again"
+        },
+        "notice": {
+          "targetChanged": "The channel or the bot account has changed. Nothing was entered; please confirm again.",
+          "tokenInvalid": "7TV did not accept the token. Enter a valid token.",
+          "tokenChanged": "The 7TV token was removed or replaced. Please enter it again."
+        },
+        "invitationMayExist": "An invitation to the bot may already exist in 7TV. Remove the bot there if you no longer want it.",
+        "status": {
+          "targeting": "Reading the channel and the bot's editor entry.",
+          "token": "Your 7TV token is needed for the entry in 7TV.",
+          "preparing": "Preparing the entry.",
+          "writing": "Entering the bot as an editor in 7TV.",
+          "requesting": "Sending the activation to Emote Purge.",
+          "reconciling": "The answer was unclear. Reading the channel's state.",
+          "rereading": "Reading the state again.",
+          "observing": "Waiting for the worker to confirm, up to 60 seconds.",
+          "guidance": {
+            "absentCoarse": "The bot is not entered yet. On a phone Emote Purge enters nothing in 7TV.",
+            "needsRepair": "The bot is already entered, but without the right \"Manage emote sets\".",
+            "unreadable": "The bot's editor entry could not be read from 7TV just now."
+          },
+          "writeFailed": {
+            "lackingPrivileges": "7TV does not allow you to manage editors. The bot was not entered.",
+            "rejected": "7TV rejected the entry: {{message}}",
+            "rejectedNoText": "7TV rejected the entry.",
+            "unknown": "It is unclear whether the bot was entered. Reading again.",
+            "tokenInvalid": "7TV did not accept the token."
+          },
+          "skipped": {
+            "editorPresent": "The bot is already an editor or invited; nothing was written.",
+            "stateUnreadable": "The editor entry could not be checked with 7TV just now. Nothing was written.",
+            "botUnavailable": "The bot account is not available right now. Nothing was sent."
+          },
+          "throttled": "7TV is throttling right now. The bot was not entered; try again later.",
+          "notStarted": {
+            "busy": "Another 7TV action is running. Nothing was entered.",
+            "timeout": "The preparation took too long. Nothing was entered.",
+            "botUnavailable": "The bot is not available right now.",
+            "forbidden": "You may not activate bot mode in this channel.",
+            "ownerUnknown": {
+              "none": "The channel's owner has no 7TV account, so the bot cannot be entered.",
+              "unavailable": "The channel owner's 7TV account could not be determined just now."
+            },
+            "unreadable": "The channel's state could not be read. Nothing was entered.",
+            "channelRefused": "The channel does not allow bot mode right now."
+          },
+          "alreadyActive": {
+            "bot": "Bot mode is already active in this channel.",
+            "fallback": "Bot mode is already activated in this channel, but the bot is not writing right now.",
+            "other": "Bot mode is already activated in this channel."
+          },
+          "requestOpen": "An activation request is already open for this channel. This dialog did not send it.",
+          "requestOpenSince": "An activation request has been open for this channel since {{since}}. This dialog did not send it.",
+          "versionMismatch": "This page and the Api are different versions. Bot mode cannot be activated this way.",
+          "unresolved": {
+            "pending": "It is unclear whether the request arrived. The channel shows: a request is open.",
+            "active": "It is unclear whether the request arrived. The channel shows: bot mode is active.",
+            "none": "It is unclear whether the request arrived. The channel shows: no request is open.",
+            "unreadable": "It is unclear whether the request arrived. The channel's state could not be read."
+          },
+          "confirmed": "Bot mode is active.",
+          "confirmedFallback": {
+            "none": "Activated, but the bot is not writing right now.",
+            "not_editor": "Activated, but the bot is no longer an editor of the channel in 7TV. It is not writing right now.",
+            "not_listed": "Activated, but the channel is not released for the bot. It is not writing right now.",
+            "invitation_pending": "Activated, but the bot has not accepted the invitation yet. It is not writing right now.",
+            "bot_account_changed": "Activated, but the bot account has changed. It is not writing right now.",
+            "other": "Activated, but the bot is not writing right now."
+          },
+          "activationFailed": {
+            "not_editor": "The activation failed: the bot is not an editor of the channel in 7TV.",
+            "invitation_not_accepted": "The activation failed: the bot did not accept the invitation.",
+            "bot_account_changed": "The activation failed: the bot account has changed.",
+            "invitation_accept_unresolved": "The activation failed: it is unclear whether the bot accepted the invitation.",
+            "invitation_accepted_after_abort": "The activation failed, but the bot accepted the invitation afterwards. Remove it in 7TV if you do not want it.",
+            "other": "The activation failed."
+          },
+          "withdrawn": "The request was withdrawn. Bot mode is not active.",
+          "replaced": "The request was replaced by a newer one. The channel section shows it.",
+          "supersededActive": "Bot mode is active, but not through this request.",
+          "unconfirmed": "Not confirmed yet. Bot mode does not count as active. With a fresh invitation the confirmation can take a few minutes, longer if 7TV cannot be read; it goes on in the background."
+        },
+        "reread": {
+          "reading": "Reading the editor entry again.",
+          "usableEditor": "Read again: the bot is already an editor of the channel. You can have the activation checked now.",
+          "usableInvitation": "Read again: the bot is already invited. You can have the activation checked now.",
+          "absent": "Read again: the bot is not entered yet.",
+          "absentNoWrite": "Read again: the bot is not entered yet. The channel owner or an editor with \"Manage editors\" has to enter it in 7TV.",
+          "unreadable": "The editor entry could not be read."
+        },
+        "guidance": {
+          "openProfile": "Open the bot's 7TV profile",
+          "absentCoarse": {
+            "step1": "Open the bot's 7TV profile (link below) on a computer.",
+            "step2": "Enter the bot there as an editor of your channel with the right \"Manage emote sets\", or start over here on a computer.",
+            "step3": "Then read again here."
+          },
+          "needsRepair": {
+            "step1": "In 7TV open your channel's editors and give the bot the right \"Manage emote sets\", or remove it and start over.",
+            "step2": "Then read again here."
+          }
+        }
+      },
+      "reload": "Please reload the page."
     },
     "add": {
       "starting": "Preparing to add …",
