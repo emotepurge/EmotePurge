@@ -108,7 +108,7 @@ export function wishBotView(
             }
             <p class="text-sm text-fg-secondary">{{ 'wishes.bot.intro' | transloco }}</p>
             <div>
-              <button type="button" appButton="outline" (click)="activate()">
+              <button type="button" appButton="outline" [disabled]="busy()" (click)="activate()">
                 {{ 'wishes.bot.activate' | transloco }}
               </button>
             </div>
@@ -197,7 +197,18 @@ export class WishBotSection {
   protected readonly notice = signal<string | null>(null);
   protected readonly errorKey = signal<string | null>(null);
   /** A switch-off answered 403: the control stays away whatever the next read says. */
-  protected readonly restricted = signal(false);
+  private readonly restrictedAt = signal<string | null | undefined>(undefined);
+  /** Sticky only for the activation it answered about: a new activation or leaving bot/fallback clears it. */
+  protected readonly restricted = computed(() => {
+    const at = this.restrictedAt();
+    const state = this.state();
+    return (
+      at !== undefined &&
+      state !== null &&
+      (state.mode === 'bot' || state.mode === 'fallback') &&
+      state.activatedAtUtc === at
+    );
+  });
 
   protected readonly view = computed(() =>
     wishBotView(
@@ -240,7 +251,7 @@ export class WishBotSection {
         this.busy.set(false);
         this.notice.set(null);
         this.errorKey.set(null);
-        this.restricted.set(false);
+        this.restrictedAt.set(undefined);
         this.reader.watch(channel);
       });
       onCleanup(() => this.clearNoticeTimer());
@@ -258,9 +269,14 @@ export class WishBotSection {
   }
 
   protected activate(): void {
+    if (this.busy()) {
+      return;
+    }
     const channel = this.channelName();
+    this.begin();
     openWishBotActivateDialog(this.dialog, { channelName: channel }).subscribe(() => {
       if (channel === this.channelName()) {
+        this.busy.set(false);
         this.reader.commandSettled();
       }
     });
@@ -315,7 +331,7 @@ export class WishBotSection {
             return;
           }
           if (apiErrorCode(error) === 'wish_settings_restricted') {
-            this.restricted.set(true);
+            this.restrictedAt.set(this.state()?.activatedAtUtc ?? null);
             this.busy.set(false);
             this.reader.commandSettled();
           } else if (isWishVersionMismatch(error)) {

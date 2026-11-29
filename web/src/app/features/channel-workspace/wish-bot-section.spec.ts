@@ -191,7 +191,7 @@ describe('WishBotSection', () => {
       expect(button(T.activate)).toBeDefined();
     });
 
-    it('names who may activate and shows no button when the caller may not', async () => {
+    it('shows the sentence naming who may activate, and no button, when the caller may not', async () => {
       getBot.mockReturnValue(of(bot({ canActivate: false })));
       await create();
 
@@ -204,7 +204,11 @@ describe('WishBotSection', () => {
       await create();
 
       expect(text()).toContain(T.state.pending);
-      expect(text()).toContain('2026');
+      expect(text()).toContain(
+        new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(
+          new Date(STAMP),
+        ),
+      );
       expect(button(T.recheck)).toBeDefined();
       expect(button(T.withdraw)).toBeDefined();
     });
@@ -278,6 +282,21 @@ describe('WishBotSection', () => {
 
       expect(getBot.mock.calls.length).toBeGreaterThan(reads);
       expect(button(T.withdraw)).toBeDefined();
+    });
+  });
+
+  describe('activation guard', () => {
+    it('opens no second dialog on a double click and clears an old error', async () => {
+      await create();
+      button(T.activate)!.click();
+      button(T.activate)!.click();
+      await settle();
+
+      expect(opened).toHaveLength(1);
+      expect(button(T.activate)!.disabled).toBe(true);
+      opened[0].closed.next(false);
+      await settle();
+      expect(button(T.activate)!.disabled).toBe(false);
     });
   });
 
@@ -422,6 +441,23 @@ describe('WishBotSection', () => {
       await confirmDialog(false);
 
       expect(deactivateBot).not.toHaveBeenCalled();
+    });
+
+    it('lifts the explanation once a different activation shows up', async () => {
+      getBot.mockReturnValue(of(bot({ ...ACTIVE, canDeactivate: true, activatedAtUtc: STAMP })));
+      await create();
+      deactivateBot.mockReturnValue(throwError(() => apiError(403, 'wish_settings_restricted')));
+      await click(T.deactivate);
+      await confirmDialog(true);
+      expect(button(T.deactivate)).toBeUndefined();
+
+      getBot.mockReturnValue(
+        of(bot({ ...ACTIVE, canDeactivate: true, activatedAtUtc: '2026-11-29T11:30:00Z' })),
+      );
+      await vi.advanceTimersByTimeAsync(60_000);
+      await settle();
+
+      expect(button(T.deactivate)).toBeDefined();
     });
 
     it('removes the control and explains after 403 wish_settings_restricted', async () => {
