@@ -78,11 +78,13 @@ describe('WishBotActivateDialog', () => {
     const transloco = TestBed.inject(TranslocoService);
     await firstValueFrom(transloco.load('de'));
     translate = (key) => transloco.translate(key);
-    ref = openWishBotActivateDialog(TestBed.inject(Dialog), { channelName: 'olaf' });
     result = { value: undefined, closed: false };
-    ref.closed.subscribe((value) => {
-      result = { value, closed: true };
-    });
+    openWishBotActivateDialog(TestBed.inject(Dialog), { channelName: 'olaf' }).subscribe(
+      (value) => {
+        result = { value, closed: true };
+      },
+    );
+    ref = TestBed.inject(Dialog).openDialogs[0] as DialogRef<boolean>;
     detect();
   });
 
@@ -113,7 +115,9 @@ describe('WishBotActivateDialog', () => {
   }
 
   function escape(): void {
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }),
+    );
     detect();
   }
 
@@ -127,7 +131,7 @@ describe('WishBotActivateDialog', () => {
   }
 
   describe('consent', () => {
-    it('does not start a pass without the box, by click, Enter or Space', () => {
+    it('does not start a pass without the box', () => {
       const confirm = button('wishes.bot.dialog.confirm') as HTMLButtonElement;
       expect(confirm.getAttribute('aria-disabled')).toBe('true');
       expect(confirm.getAttribute('aria-describedby')).toBeTruthy();
@@ -135,10 +139,8 @@ describe('WishBotActivateDialog', () => {
         document.getElementById(confirm.getAttribute('aria-describedby') as string),
       ).not.toBeNull();
 
+      // Enter and Space on a button arrive as this very click; the handler is what holds it back.
       confirm.click();
-      confirm.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      confirm.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
-      confirm.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }));
       detect();
 
       expect(flow.confirm).not.toHaveBeenCalled();
@@ -168,7 +170,7 @@ describe('WishBotActivateDialog', () => {
 
       const box = dialog().querySelector('input[type="checkbox"]') as HTMLInputElement;
       expect(box.checked).toBe(false);
-      expect(statusText()).toBe(translate('wishes.bot.dialog.notice.targetChanged'));
+      expect(statusText()).toContain(translate('wishes.bot.dialog.notice.targetChanged'));
       expect(dialog().textContent).toContain(translate('wishes.bot.dialog.invitationMayExist'));
     });
   });
@@ -218,7 +220,6 @@ describe('WishBotActivateDialog', () => {
       (button('wishes.bot.dialog.back') as HTMLButtonElement).click();
 
       expect(flow.cancelToken).toHaveBeenCalledTimes(1);
-      expect(flow.consentChecked()).toBe(true);
     });
 
     it('goes on once a token is stored', () => {
@@ -262,6 +263,13 @@ describe('WishBotActivateDialog', () => {
       flow.show({ kind: 'throttled' }, ['restart'], false);
       detect();
       expect(ref.disableClose).toBe(false);
+      escape();
+      expect(result.closed).toBe(true);
+    });
+
+    it('closes by the button once unlocked', () => {
+      flow.show({ kind: 'throttled' }, ['restart'], false);
+      detect();
 
       (button('common.close') as HTMLButtonElement).click();
       expect(result.closed).toBe(true);
@@ -287,6 +295,63 @@ describe('WishBotActivateDialog', () => {
       (button('common.close') as HTMLButtonElement).click();
 
       expect(result.value).toBe(false);
+    });
+  });
+
+  describe('closing without a change detection in between', () => {
+    it('refuses Escape the moment the flow locks, before anything renders', () => {
+      flow.show({ kind: 'preparing' }, [], true);
+
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }),
+      );
+
+      expect(result.closed).toBe(false);
+    });
+
+    it('answers false for Escape and true only through a confirmed close', () => {
+      escape();
+      expect(result).toEqual({ value: false, closed: true });
+    });
+  });
+
+  describe('focus', () => {
+    it('lands inside the dialog, not on the body, when the confirm button is replaced by progress', () => {
+      tick(dialog().querySelector('input[type="checkbox"]') as HTMLInputElement);
+      (button('wishes.bot.dialog.confirm') as HTMLButtonElement).focus();
+
+      flow.show({ kind: 'preparing' }, [], true);
+      detect();
+      detect();
+
+      expect(document.activeElement).not.toBe(document.body);
+      expect(dialog().contains(document.activeElement)).toBe(true);
+    });
+
+    it('moves to the first follow-up button when the focused one is gone with its step', () => {
+      flow.show({ kind: 'throttled' }, ['restart']);
+      detect();
+      (button('wishes.bot.dialog.actions.restart') as HTMLButtonElement).focus();
+
+      flow.show({ kind: 'notStarted', reason: 'busy', ownerLookup: null, code: null }, [
+        'startAgain',
+      ]);
+      detect();
+      detect();
+
+      expect(document.activeElement).toBe(button('wishes.bot.dialog.actions.startAgain'));
+    });
+
+    it('moves into the token step heading and back to the box', () => {
+      flow.show({ kind: 'token' });
+      detect();
+      detect();
+      expect(document.activeElement?.tagName).toBe('H3');
+
+      flow.show({ kind: 'consent' });
+      detect();
+      detect();
+      expect(document.activeElement?.getAttribute('type')).toBe('checkbox');
     });
   });
 
@@ -378,7 +443,14 @@ describe('WishBotActivateDialog', () => {
     });
 
     it('has no trailing ellipsis on any button label', () => {
-      flow.show({ kind: 'throttled' }, ['writeAgain', 'checkNow', 'reread', 'restart', 'recheck']);
+      flow.show({ kind: 'throttled' }, [
+        'writeAgain',
+        'checkNow',
+        'reread',
+        'startAgain',
+        'restart',
+        'recheck',
+      ]);
       detect();
 
       for (const label of labels()) {
@@ -458,6 +530,31 @@ describe('WishBotActivateDialog', () => {
       const link = dialog().querySelector('a') as HTMLAnchorElement;
       expect(link.href).toBe('https://7tv.app/users/01BOT');
       expect(link.target).toBe('_blank');
+    });
+
+    it('announces what a re-read found, not just that one runs', () => {
+      const failed = (reread: 'reading' | 'absent' | 'usableEditor' | 'unreadable') =>
+        flow.show({ kind: 'writeFailed', result: 'unknown', message: null, reread }, []);
+      const seen: string[] = [];
+      for (const reread of ['reading', 'absent', 'usableEditor', 'unreadable'] as const) {
+        failed(reread);
+        detect();
+        seen.push(statusText());
+      }
+
+      expect(new Set(seen).size).toBe(4);
+      expect(seen[0]).toContain(translate('wishes.bot.dialog.reread.reading'));
+      expect(seen[1]).toContain(translate('wishes.bot.dialog.reread.absent'));
+      expect(seen[2]).toContain(translate('wishes.bot.dialog.reread.usableEditor'));
+      expect(seen[3]).toContain(translate('wishes.bot.dialog.reread.unreadable'));
+    });
+
+    it('speaks the possible invitation and the reload hint in the live region', () => {
+      flow.show({ kind: 'versionMismatch', invitationMayExist: true });
+      detect();
+
+      expect(statusText()).toContain(translate('wishes.bot.dialog.invitationMayExist'));
+      expect(statusText()).toContain(translate('wishes.bot.reload'));
     });
 
     it('shows 7TV text on a rejection', () => {

@@ -3316,11 +3316,11 @@
       },
       "dialog": {
         "title": "Bot-Modus aktivieren",
-        "intro": "Der Wunsch-Bot trägt Wunsch-Emotes selbst ins Set ein und nimmt sie wieder heraus. Dafür wird das Bot-Konto in 7TV als Editor deines Kanals eingetragen, mit deinem eigenen 7TV-Token. Bitte lies die drei Punkte, bevor du bestätigst.",
+        "intro": "Der Wunsch-Bot trägt Wunsch-Emotes selbst ins Set dieses Kanals ein und nimmt sie wieder heraus. Dafür muss das Bot-Konto in 7TV Editor dieses Kanals sein; falls es dort noch nicht eingetragen ist, trägst du es mit deinem eigenen 7TV-Token ein. Bitte lies die drei Punkte, bevor du bestätigst.",
         "statement": {
           "removes": "Der Bot entfernt Wunsch-Emotes bei Ablauf selbst aus dem Set.",
-          "mods": "Alle Twitch-Mods des Kanals dürfen Wünsche freigeben und verlängern, auch ohne eigene 7TV-Rechte.",
-          "off": "Frist, Schutzschwelle und das Abschalten des Bot-Modus bleiben dir und dem Broadcaster vorbehalten. Trägst du den Bot in 7TV wieder aus, endet der Bot-Modus sofort, und offene Bot-Aktionen gehen an den manuellen Ablauf."
+          "mods": "Alle Twitch-Mods des Kanals dürfen Wünsche freigeben und ihre Laufzeit setzen, auch ohne eigene 7TV-Rechte.",
+          "off": "Abschalten kannst du den Bot-Modus hier. Trägst du den Bot in 7TV als Editor aus, hört er ebenfalls auf zu schreiben: Ab seinem nächsten Versuch fällt der Kanal in den manuellen Ablauf zurück, bis du hier abschaltest oder den Bot wieder einträgst. Die Kanal-Vorgaben (Standardlaufzeit, Vorlauf der Probezeit, Schutzschwelle) und das Abschalten bleiben dir, dem Broadcaster und dem Betreiber vorbehalten."
         },
         "consent": {
           "label": "Ich habe die drei Punkte gelesen und will den Bot-Modus für diesen Kanal aktivieren.",
@@ -3354,7 +3354,7 @@
           "requesting": "Die Aktivierung wird an Emote Purge gesendet.",
           "reconciling": "Die Antwort war unklar. Der Stand des Kanals wird gelesen.",
           "rereading": "Der Stand wird neu gelesen.",
-          "observing": "Warte auf die Bestätigung durch den Worker, bis zu 60 Sekunden.",
+          "observing": "Warte auf die Bestätigung durch Emote Purge, bis zu 60 Sekunden.",
           "guidance": {
             "absentCoarse": "Der Bot ist noch nicht eingetragen. Auf dem Handy trägt Emote Purge nichts bei 7TV ein.",
             "needsRepair": "Der Bot ist schon eingetragen, aber ohne das Recht „Emote-Sets verwalten“.",
@@ -3364,7 +3364,7 @@
             "lackingPrivileges": "7TV erlaubt dir nicht, Editoren zu verwalten. Der Bot wurde nicht eingetragen.",
             "rejected": "7TV hat den Eintrag abgelehnt: {{message}}",
             "rejectedNoText": "7TV hat den Eintrag abgelehnt.",
-            "unknown": "Ob der Bot eingetragen wurde, ist unklar. Es wird neu gelesen.",
+            "unknown": "Ob der Bot eingetragen wurde, ist unklar.",
             "tokenInvalid": "7TV hat das Token nicht angenommen."
           },
           "skipped": {
@@ -3392,7 +3392,7 @@
           },
           "requestOpen": "Für diesen Kanal liegt schon eine Aktivierungsanfrage. Sie wurde nicht von diesem Dialog gesendet.",
           "requestOpenSince": "Für diesen Kanal liegt seit {{since}} eine Aktivierungsanfrage. Sie wurde nicht von diesem Dialog gesendet.",
-          "versionMismatch": "Diese Seite und die Api haben unterschiedliche Versionen. Der Bot-Modus kann so nicht aktiviert werden.",
+          "versionMismatch": "Diese Seite ist veraltet. Der Bot-Modus kann so nicht aktiviert werden.",
           "unresolved": {
             "pending": "Unklar, ob die Anfrage ankam. Der Kanal zeigt: eine Anfrage ist offen.",
             "active": "Unklar, ob die Anfrage ankam. Der Kanal zeigt: der Bot-Modus ist aktiv.",
@@ -3433,12 +3433,12 @@
           "openProfile": "7TV-Profil des Bots öffnen",
           "absentCoarse": {
             "step1": "Öffne das 7TV-Profil des Bots (Link unten) an einem Rechner.",
-            "step2": "Trage den Bot dort als Editor deines Kanals ein, mit dem Recht „Emote-Sets verwalten“, oder starte hier am Rechner neu.",
-            "step3": "Lies danach hier neu."
+            "step2": "Trage den Bot dort als Editor deines Kanals ein, mit dem Recht „Emote-Sets verwalten“, oder öffne diesen Dialog an einem Rechner.",
+            "step3": "Klicke danach hier auf „Erneut lesen“."
           },
           "needsRepair": {
-            "step1": "Öffne in 7TV die Editoren deines Kanals und gib dem Bot das Recht „Emote-Sets verwalten“, oder trage ihn aus und beginne neu.",
-            "step2": "Lies danach hier neu."
+            "step1": "Öffne in 7TV die Editoren deines Kanals und gib dem Bot das Recht „Emote-Sets verwalten“. Trage ihn dabei nicht aus.",
+            "step2": "Klicke danach hier auf „Erneut lesen“."
           }
         }
       },

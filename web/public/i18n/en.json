@@ -3316,11 +3316,11 @@
       },
       "dialog": {
         "title": "Activate bot mode",
-        "intro": "The wish bot adds wish emotes to the set itself and takes them out again. For that the bot account is entered as an editor of your channel in 7TV, using your own 7TV token. Please read the three points before you confirm.",
+        "intro": "The wish bot adds wish emotes to this channel's set itself and takes them out again. For that the bot account has to be an editor of this channel in 7TV; if it is not entered there yet, you enter it with your own 7TV token. Please read the three points before you confirm.",
         "statement": {
           "removes": "The bot removes wish emotes from the set by itself when they expire.",
-          "mods": "All Twitch mods of the channel may approve and extend wishes, even without 7TV rights of their own.",
-          "off": "Duration, protection threshold and switching bot mode off stay with you and the broadcaster. If you remove the bot from 7TV again, bot mode ends at once and open bot actions pass to the manual flow."
+          "mods": "All Twitch mods of the channel may approve wishes and set their duration, even without 7TV rights of their own.",
+          "off": "You can switch bot mode off here. If you remove the bot as an editor in 7TV, it stops writing as well: from its next attempt the channel falls back to the manual flow until you switch bot mode off here or add the bot again. The channel defaults (default duration, probation lead, protection threshold) and switching off remain reserved for you, the broadcaster and the operator."
         },
         "consent": {
           "label": "I have read the three points and want to activate bot mode for this channel.",
@@ -3354,7 +3354,7 @@
           "requesting": "Sending the activation to Emote Purge.",
           "reconciling": "The answer was unclear. Reading the channel's state.",
           "rereading": "Reading the state again.",
-          "observing": "Waiting for the worker to confirm, up to 60 seconds.",
+          "observing": "Waiting for Emote Purge to confirm, up to 60 seconds.",
           "guidance": {
             "absentCoarse": "The bot is not entered yet. On a phone Emote Purge enters nothing in 7TV.",
             "needsRepair": "The bot is already entered, but without the right \"Manage emote sets\".",
@@ -3364,7 +3364,7 @@
             "lackingPrivileges": "7TV does not allow you to manage editors. The bot was not entered.",
             "rejected": "7TV rejected the entry: {{message}}",
             "rejectedNoText": "7TV rejected the entry.",
-            "unknown": "It is unclear whether the bot was entered. Reading again.",
+            "unknown": "It is unclear whether the bot was entered.",
             "tokenInvalid": "7TV did not accept the token."
           },
           "skipped": {
@@ -3392,7 +3392,7 @@
           },
           "requestOpen": "An activation request is already open for this channel. This dialog did not send it.",
           "requestOpenSince": "An activation request has been open for this channel since {{since}}. This dialog did not send it.",
-          "versionMismatch": "This page and the Api are different versions. Bot mode cannot be activated this way.",
+          "versionMismatch": "This page is out of date. Bot mode cannot be activated this way.",
           "unresolved": {
             "pending": "It is unclear whether the request arrived. The channel shows: a request is open.",
             "active": "It is unclear whether the request arrived. The channel shows: bot mode is active.",
@@ -3433,12 +3433,12 @@
           "openProfile": "Open the bot's 7TV profile",
           "absentCoarse": {
             "step1": "Open the bot's 7TV profile (link below) on a computer.",
-            "step2": "Enter the bot there as an editor of your channel with the right \"Manage emote sets\", or start over here on a computer.",
-            "step3": "Then read again here."
+            "step2": "Enter the bot there as an editor of your channel with the right \"Manage emote sets\", or open this dialog on a computer.",
+            "step3": "Then click \"Read again\" here."
           },
           "needsRepair": {
-            "step1": "In 7TV open your channel's editors and give the bot the right \"Manage emote sets\", or remove it and start over.",
-            "step2": "Then read again here."
+            "step1": "In 7TV open your channel's editors and give the bot the right \"Manage emote sets\". Do not remove it.",
+            "step2": "Then click \"Read again\" here."
           }
         }
       },

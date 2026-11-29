@@ -12,6 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { Observable, map } from 'rxjs';
 
 import { SevenTvTokenService } from '../../core/seven-tv/seven-tv-token.service';
 import {
@@ -175,9 +176,7 @@ function rereadOf(step: WishBotActivationStep): WishBotEditorReread | null {
  * One dialog, one heading: the token step is part of it, so the shell's fixed title id stays unique
  * and the accessible name is the same in every step. Closing is locked while the flow holds a
  * deadline step (`closeLocked`): Escape, the backdrop, the sheet drag and "Abbrechen" all give way.
- * The result is `true` only for `confirmed`; closing with Escape or the backdrop answers
- * `undefined`, which a caller reads as "not confirmed" too, and the section reads the channel again
- * after any close.
+ * The result is `true` only for `confirmed` (see `openWishBotActivateDialog`).
  */
 @Component({
   selector: 'app-wish-bot-activate-dialog',
@@ -185,11 +184,26 @@ function rereadOf(step: WishBotActivationStep): WishBotEditorReread | null {
   template: `
     <app-dialog-shell [dialogTitle]="'wishes.bot.dialog.title' | transloco">
       <!-- Permanently mounted so a change is announced (§4.5); the visible twin is aria-hidden. -->
-      <p role="status" class="sr-only">
+      <p #statusLine role="status" tabindex="-1" class="sr-only">
         @if (status(); as line) {
           {{ line.key | transloco: line.params }}
         }
+        @if (rereadKey(); as key) {
+          {{ key | transloco }}
+        }
+        @if (invitationNote()) {
+          {{ 'wishes.bot.dialog.invitationMayExist' | transloco }}
+        }
+        @if (showReload()) {
+          {{ 'wishes.bot.reload' | transloco }}
+        }
       </p>
+
+      @if (status(); as line) {
+        <p aria-hidden="true" class="text-sm text-fg-body">
+          {{ line.key | transloco: line.params }}
+        </p>
+      }
 
       @switch (step().kind) {
         @case ('consent') {
@@ -221,14 +235,8 @@ function rereadOf(step: WishBotActivationStep): WishBotEditorReread | null {
         }
       }
 
-      @if (status(); as line) {
-        <p aria-hidden="true" class="text-sm text-fg-body">
-          {{ line.key | transloco: line.params }}
-        </p>
-      }
-
       @if (rereadKey(); as key) {
-        <p class="text-sm text-fg-secondary">{{ key | transloco }}</p>
+        <p aria-hidden="true" class="text-sm text-fg-secondary">{{ key | transloco }}</p>
       }
 
       @if (guidance(); as kind) {
@@ -250,11 +258,13 @@ function rereadOf(step: WishBotActivationStep): WishBotEditorReread | null {
       }
 
       @if (showReload()) {
-        <p class="text-sm text-fg-secondary">{{ 'wishes.bot.reload' | transloco }}</p>
+        <p aria-hidden="true" class="text-sm text-fg-secondary">
+          {{ 'wishes.bot.reload' | transloco }}
+        </p>
       }
 
       @if (invitationNote()) {
-        <p class="text-sm text-fg-secondary">
+        <p aria-hidden="true" class="text-sm text-fg-secondary">
           {{ 'wishes.bot.dialog.invitationMayExist' | transloco }}
         </p>
       }
@@ -301,6 +311,7 @@ function rereadOf(step: WishBotActivationStep): WishBotEditorReread | null {
       @for (action of flow.actions(); track action) {
         <button
           dialog-actions
+          data-step-action
           type="button"
           buttonSize="lg"
           [appButton]="actionVariant(action)"
@@ -326,6 +337,8 @@ export class WishBotActivateDialog {
   });
   private readonly transloco = inject(TranslocoService);
   private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly statusElement = viewChild<ElementRef<HTMLElement>>('statusLine');
   private readonly stepHeading = viewChild<ElementRef<HTMLElement>>('stepHeading');
   private readonly consentBox = viewChild<ElementRef<HTMLInputElement>>('consentBox');
 
@@ -380,10 +393,14 @@ export class WishBotActivateDialog {
   });
 
   constructor() {
-    // Closing is locked while the flow holds a deadline step; Escape, the backdrop and the sheet drag
-    // all read this one flag.
-    effect(() => {
-      this.dialogRef.disableClose = this.flow.closeLocked();
+    // Closing is locked while the flow holds a deadline step. Escape, the backdrop and the sheet drag
+    // read `disableClose` at the moment they fire, so it is a live read of the flow's signal rather
+    // than a copy an effect refreshes later: between a step entering a locked state and the next
+    // change detection there is no window in which a close gets through.
+    Object.defineProperty(this.dialogRef, 'disableClose', {
+      configurable: true,
+      get: () => this.flow.closeLocked(),
+      set: () => undefined,
     });
 
     // The token step ends when a token is stored: the flow goes on through `preparing`.
@@ -393,24 +410,16 @@ export class WishBotActivateDialog {
       }
     });
 
-    // A step change moves focus to the new step's heading or first field; the element that had it is
-    // gone with its step.
+    // A step change moves focus (plan 2.9): to the heading or the box on the token and consent step;
+    // otherwise only when the element that had it went with its step, then to the first follow-up
+    // button, or to the status line when the step offers none.
     let lastKind = this.flow.step().kind;
     effect(() => {
       const kind = this.flow.step().kind;
-      if (kind === lastKind) {
-        return;
-      }
+      this.flow.actions();
+      const entered = kind !== lastKind;
       lastKind = kind;
-      if (kind === 'token' || kind === 'consent') {
-        afterNextRender(
-          () => {
-            const target = kind === 'token' ? this.stepHeading() : this.consentBox();
-            target?.nativeElement.focus();
-          },
-          { injector: this.injector },
-        );
-      }
+      afterNextRender(() => this.settleFocus(kind, entered), { injector: this.injector });
     });
   }
 
@@ -464,6 +473,26 @@ export class WishBotActivateDialog {
     this.dialogRef.close(this.flow.confirmed());
   }
 
+  private settleFocus(kind: string, entered: boolean): void {
+    if (entered && (kind === 'token' || kind === 'consent')) {
+      (kind === 'token' ? this.stepHeading() : this.consentBox())?.nativeElement.focus();
+      return;
+    }
+    const host = this.host.nativeElement;
+    const active = document.activeElement;
+    const kept =
+      active instanceof HTMLElement &&
+      active !== document.body &&
+      host.contains(active) &&
+      !(active instanceof HTMLButtonElement && active.disabled);
+    if (kept) {
+      return;
+    }
+    const next =
+      host.querySelector<HTMLElement>('[data-step-action]') ?? this.statusElement()?.nativeElement;
+    next?.focus();
+  }
+
   private formatSince(stamp: string): string {
     const date = new Date(stamp);
     if (Number.isNaN(date.getTime())) {
@@ -476,9 +505,16 @@ export class WishBotActivateDialog {
   }
 }
 
+/**
+ * Opens the dialog; the answer is `true` only when the activation was confirmed, `false` for every
+ * other way out (Escape and the backdrop included). The section reads the channel again after any
+ * close, whatever this says.
+ */
 export function openWishBotActivateDialog(
   dialog: Dialog,
   data: WishBotActivateDialogData,
-): DialogRef<boolean> {
-  return openAppDialog<boolean, WishBotActivateDialogData>(dialog, WishBotActivateDialog, { data });
+): Observable<boolean> {
+  return openAppDialog<boolean, WishBotActivateDialogData>(dialog, WishBotActivateDialog, {
+    data,
+  }).closed.pipe(map((result) => result === true));
 }
