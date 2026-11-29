@@ -744,9 +744,61 @@ describe('WishBotActivationFlow', () => {
         status: 403,
         code: 'wish_bot_activation_forbidden',
         messageKey: 'errors.api.wish_bot_activation_forbidden',
+        invitationMayExist: false,
       });
       expect(flow.actions()).toEqual([]);
       expect(arbiter.startLocked()).toBe(false);
+    });
+
+    it('404 channel_not_found after a created mutation notes that an invitation may stand', () => {
+      created(toMutation());
+      fail(activationRequest(), 404, 'channel_not_found');
+
+      expect(flow.step()).toEqual({
+        kind: 'apiRejected',
+        status: 404,
+        code: 'channel_not_found',
+        messageKey: 'errors.api.channel_not_found',
+        invitationMayExist: true,
+      });
+      expect(flow.actions()).toEqual(['restart']);
+    });
+
+    it.each(['wishes_disabled', 'channel_not_found'])(
+      'a 404 %s on the first read ends the attempt with only Neu beginnen, no reread loop',
+      (code) => {
+        confirmConsent();
+        fail(botRead(true), 404, code);
+
+        expect(flow.step()).toEqual({
+          kind: 'notStarted',
+          reason: 'channelRefused',
+          ownerLookup: null,
+          code,
+        });
+        expect(flow.actions()).toEqual(['restart']);
+        flow.reread();
+        expectNothingOut();
+        expect(recorded.some((request) => request.url === GQL)).toBe(false);
+      },
+    );
+
+    it('a 404 wishes_disabled on the read in preparing ends the attempt as well', () => {
+      toPreparing(ABSENT);
+      fail(botRead(true), 404, 'wishes_disabled');
+
+      expect(flow.step()).toMatchObject({ kind: 'notStarted', reason: 'channelRefused' });
+      expect(flow.actions()).toEqual(['restart']);
+      expect(arbiter.startLocked()).toBe(false);
+      expectNothingOut();
+    });
+
+    it('a 500 on the first read still offers Erneut lesen', () => {
+      confirmConsent();
+      fail(botRead(true), 500, 'unexpected_error');
+
+      expect(flow.step()).toMatchObject({ kind: 'notStarted', reason: 'unreadable' });
+      expect(flow.actions()).toEqual(['reread']);
     });
 
     it('409 wish_bot_unavailable is apiRejected with Neu beginnen', () => {
@@ -1033,7 +1085,12 @@ describe('WishBotActivationFlow', () => {
       busy.set(true);
       toPreparing(ABSENT);
 
-      expect(flow.step()).toEqual({ kind: 'notStarted', reason: 'busy', ownerLookup: null });
+      expect(flow.step()).toEqual({
+        kind: 'notStarted',
+        reason: 'busy',
+        ownerLookup: null,
+        code: null,
+      });
       expect(arbiter.refusedStart()).toEqual({
         attempted: 'editor',
         blockedBy: { kind: 'delete', phase: 'running' },
@@ -1121,7 +1178,12 @@ describe('WishBotActivationFlow', () => {
 
       vi.advanceTimersByTime(WISH_BOT_PREPARATION_MAX_MS);
 
-      expect(flow.step()).toEqual({ kind: 'notStarted', reason: 'timeout', ownerLookup: null });
+      expect(flow.step()).toEqual({
+        kind: 'notStarted',
+        reason: 'timeout',
+        ownerLookup: null,
+        code: null,
+      });
       expect(flow.actions()).toEqual(['startAgain']);
       expect(arbiter.startLocked()).toBe(false);
     });

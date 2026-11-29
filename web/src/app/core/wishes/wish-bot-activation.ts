@@ -53,7 +53,9 @@ export type WishBotNotStartedReason =
   | 'forbidden'
   | 'ownerUnknown'
   /** The first read of the channel failed (not a version mismatch); nothing was pinned yet. */
-  | 'unreadable';
+  | 'unreadable'
+  /** The Api answered the channel read with a domain 404 (`code`), e.g. `wishes_disabled`. */
+  | 'channelRefused';
 
 /**
  * Where the activation stands (plan 2.5). `consent` also stands for `targetChanged`: the attempt
@@ -107,14 +109,25 @@ export type WishBotActivationStep =
       reason: WishBotNotStartedReason;
       /** What the owner lookup said, for `ownerUnknown` only. */
       ownerLookup: WishBotOwnerLookup | null;
+      /** The Api's error code, for `channelRefused` only. */
+      code: string | null;
     }
   | { kind: 'alreadyActive'; mode: WishBotMode | null }
   /** A request is already open, possibly another manager's; neither written nor requested (K6). */
   | { kind: 'requestOpen'; requestedAtUtc: string | null }
   /** Tab and Api are different versions (plan 2.12); an invitation to the bot may already exist. */
   | { kind: 'versionMismatch'; invitationMayExist: boolean }
-  /** An unambiguous refusal of the request: 4xx with a known code. */
-  | { kind: 'apiRejected'; status: number; code: string; messageKey: string }
+  /**
+   * An unambiguous refusal of the request: 4xx with a known code. `invitationMayExist` once a
+   * mutation of this pass was created or may have been (an invitation to the bot may stand in 7TV).
+   */
+  | {
+      kind: 'apiRejected';
+      status: number;
+      code: string;
+      messageKey: string;
+      invitationMayExist: boolean;
+    }
   | {
       kind: 'unresolved';
       standing: WishBotUnresolvedStanding;
@@ -185,7 +198,11 @@ interface Intent {
 }
 
 type ChannelRead =
-  { kind: 'ok'; channel: WishBotChannel } | { kind: 'mismatch' } | { kind: 'failed' };
+  | { kind: 'ok'; channel: WishBotChannel }
+  | { kind: 'mismatch' }
+  /** A domain 404 of a current Api (`wishes_disabled`, `channel_not_found`): reading again won't help. */
+  | { kind: 'refused'; code: string }
+  | { kind: 'failed' };
 
 type TargetRead =
   | { kind: 'end'; step: WishBotActivationStep }
@@ -723,6 +740,7 @@ export class WishBotActivationFlow {
           status: error.status,
           code,
           messageKey: apiErrorTranslationKey(error),
+          invitationMayExist: this.invitationMayExist,
         });
         return;
       }
@@ -794,13 +812,7 @@ export class WishBotActivationFlow {
       map((body): ChannelRead =>
         wishBotReadLacksMode(body) ? { kind: 'mismatch' } : { kind: 'ok', channel: body },
       ),
-      catchError((error: unknown) =>
-        of<ChannelRead>(
-          error instanceof HttpErrorResponse && isWishVersionMismatch(error)
-            ? { kind: 'mismatch' }
-            : { kind: 'failed' },
-        ),
-      ),
+      catchError((error: unknown) => of(channelReadFailure(error))),
     );
   }
 
@@ -808,7 +820,7 @@ export class WishBotActivationFlow {
    * `GET …/wishes/bot?includeOwner=true`, then the editor read for the target (plan 2.5, "Ziel").
    * With `pinned` the ids are compared first; without it the answer's ids become the target. A
    * failed channel read counts as an unreadable editor state; a missing `mode` is a version
-   * mismatch before anything goes to 7TV.
+   * mismatch before anything goes to 7TV; a domain 404 ends the attempt (`channelRefused`).
    */
   private readTarget(pinned: SevenTvEditorTarget | null): Observable<TargetRead> {
     return this.readChannel(true).pipe(
@@ -818,6 +830,9 @@ export class WishBotActivationFlow {
             kind: 'end',
             step: { kind: 'versionMismatch', invitationMayExist: this.invitationMayExist },
           });
+        }
+        if (read.kind === 'refused') {
+          return of({ kind: 'end', step: notStarted('channelRefused', null, read.code) });
         }
         if (read.kind === 'failed') {
           return pinned === null
@@ -928,8 +943,24 @@ export function createWishBotActivationFlow(
 function notStarted(
   reason: WishBotNotStartedReason,
   ownerLookup: WishBotOwnerLookup | null = null,
+  code: string | null = null,
 ): WishBotActivationStep {
-  return { kind: 'notStarted', reason, ownerLookup };
+  return { kind: 'notStarted', reason, ownerLookup, code };
+}
+
+/** A failed channel read: another version, a domain 404 of this one, or just not readable. */
+function channelReadFailure(error: unknown): ChannelRead {
+  if (!(error instanceof HttpErrorResponse)) {
+    return { kind: 'failed' };
+  }
+  if (isWishVersionMismatch(error)) {
+    return { kind: 'mismatch' };
+  }
+  // `isWishVersionMismatch` took every 404 without a known code, so a code here is a known one.
+  const code = apiErrorCode(error);
+  return error.status === 404 && code !== undefined
+    ? { kind: 'refused', code }
+    : { kind: 'failed' };
 }
 
 function isUsable(state: SevenTvEditorEntryState): state is 'usableEditor' | 'usableInvitation' {
