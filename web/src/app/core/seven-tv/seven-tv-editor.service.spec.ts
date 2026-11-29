@@ -192,6 +192,7 @@ describe('SevenTvEditorService', () => {
       vi.advanceTimersByTime(RUN_DELAY_MS);
 
       expect(ended).toEqual([{ kind: 'lackingPrivileges' }]);
+      expect(tokenService.getToken()).toBe('write-token');
     });
 
     it('ends throttled at once on a disguised 429: one mutation, no pause, no second send', () => {
@@ -242,6 +243,39 @@ describe('SevenTvEditorService', () => {
       service.cancel();
 
       expect(ended).toEqual([{ kind: 'unknown' }]);
+      httpMock.expectNone(GQL_ENDPOINT);
+    });
+
+    it.each([
+      ['a null result', { data: { userEditors: { create: null } } }],
+      ['a missing result', { data: { userEditors: {} } }],
+    ])('does not end created for a 200 with %s', (_name, body) => {
+      startToMutation().flush(body);
+      vi.advanceTimersByTime(RUN_DELAY_MS);
+
+      expect(ended).toHaveLength(1);
+      expect(ended[0].kind).not.toBe('created');
+    });
+
+    it('ends unknown on a cancel while the bot channel read is pending: nothing sent', () => {
+      getBot.mockReturnValue(NEVER);
+      start();
+
+      service.cancel();
+
+      expect(ended).toEqual([{ kind: 'unknown' }]);
+      vi.advanceTimersByTime(SEVEN_TV_EDITOR_READ_TIMEOUT_MS);
+      httpMock.expectNone(GQL_ENDPOINT);
+    });
+
+    it('ends unknown on a cancel while the editor read is pending: read cancelled, nothing sent', () => {
+      start();
+      const read = editorRead();
+
+      service.cancel();
+
+      expect(ended).toEqual([{ kind: 'unknown' }]);
+      expect(read.cancelled).toBe(true);
       httpMock.expectNone(GQL_ENDPOINT);
     });
 
@@ -367,10 +401,10 @@ describe('SevenTvEditorService', () => {
     });
   });
 
-  describe('readEditorState', () => {
+  describe('readBotEditorState', () => {
     function read(): { result: SevenTvEditorEntryState | null; request: TestRequest } {
       let result: SevenTvEditorEntryState | null = null;
-      service.readEditorState(BOT, OWNER).subscribe((state) => (result = state));
+      service.readBotEditorState(BOT, OWNER).subscribe((state) => (result = state));
       return {
         get result() {
           return result;
@@ -379,21 +413,30 @@ describe('SevenTvEditorService', () => {
       };
     }
 
-    // The same value pairs as K4's `BotAccountEditorEntry.Of` test, refined for the browser.
+    // Exactly the value pairs of K4's `BotAccountEditorEntry.Of` test
+    // (WishBotChannelReviewTests), refined for the browser: NotEditor becomes needsRepair here.
     it.each<[string | null, boolean, SevenTvEditorEntryState]>([
       ['ACCEPTED', true, 'usableEditor'],
-      ['PENDING', true, 'usableInvitation'],
       ['ACCEPTED', false, 'needsRepair'],
+      ['PENDING', true, 'usableInvitation'],
       ['PENDING', false, 'needsRepair'],
       ['REJECTED', true, 'needsRepair'],
-      ['REJECTED', false, 'needsRepair'],
       ['SOMETHING_NEW', true, 'needsRepair'],
       [null, true, 'needsRepair'],
+      ['accepted', true, 'needsRepair'],
     ])('maps state %s with manage %s to %s', (state, manage, expected) => {
       const probe = read();
       probe.request.flush(editorFor(entry(state, manage)));
 
       expect(probe.result).toBe(expected);
+    });
+
+    // Not in K4's table: a pair of this suite's own.
+    it('treats a rejected entry without manage as needing repair too', () => {
+      const probe = read();
+      probe.request.flush(editorFor(entry('REJECTED', false)));
+
+      expect(probe.result).toBe('needsRepair');
     });
 
     it('is absent without an entry for this owner, whatever other owners show', () => {

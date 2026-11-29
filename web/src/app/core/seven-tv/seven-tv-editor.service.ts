@@ -260,7 +260,7 @@ export class SevenTvEditorService {
    * The editor entry of `botSevenTvUserId` at `ownerSevenTvUserId` (plan 2.3), public and without
    * `Authorization`. Anything but a clean, unambiguous answer is `unreadable`.
    */
-  readEditorState(
+  readBotEditorState(
     botSevenTvUserId: string,
     ownerSevenTvUserId: string,
   ): Observable<SevenTvEditorEntryState> {
@@ -310,7 +310,7 @@ export class SevenTvEditorService {
           ) {
             return of({ reason: 'targetChanged' });
           }
-          return this.readEditorState(target.botSevenTvUserId, target.ownerSevenTvUserId).pipe(
+          return this.readBotEditorState(target.botSevenTvUserId, target.ownerSevenTvUserId).pipe(
             map((state): Verdict => {
               if (state === 'unreadable') {
                 return { reason: 'stateUnreadable' };

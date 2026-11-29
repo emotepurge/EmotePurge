@@ -1100,7 +1100,7 @@ describe('TagsPage', () => {
       it('explains a lock held by an undo or a wish add — whose docks this page does not show', async () => {
         const { harness } = await openTag(tag(1, 'Stronghold'));
 
-        expect(runActions(harness)!.unshownRunKinds()).toEqual(['undo', 'wish']);
+        expect(runActions(harness)!.unshownRunKinds()).toEqual(['undo', 'wish', 'editor']);
       });
     });
 
