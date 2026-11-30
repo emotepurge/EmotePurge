@@ -368,6 +368,9 @@ public enum WishOutcome
     /// <summary>#487 plan 2.9, E24: <c>activate</c> on a channel whose bot mode is active already. 409 <c>wish_bot_already_active</c>.</summary>
     BotAlreadyActive,
 
+    /// <summary>#488 plan 2.1 (b): the guarded activation found another bot 7TV id than the browser expected. 409 <c>wish_bot_account_changed</c>.</summary>
+    BotAccountChanged,
+
     /// <summary>#487 plan 2.9: <c>bot-remove</c> on a wish the bot does not own. 409 <c>wish_not_bot_owned</c>.</summary>
     NotBotOwned,
 
@@ -403,7 +406,7 @@ public enum WishOutcome
 /// matching conflicts (the running wish of <see cref="WishOutcome.AlreadyRunning"/> and
 /// <see cref="WishOutcome.EmoteAlreadyInSet"/>, the holder of <see cref="WishOutcome.SlotAlreadyLinked"/>),
 /// <see cref="SetFull"/> as the hint of a manual entry, <see cref="ExtendedExpiresAtUtc"/> the new expiry of the running
-/// wish an approval was merged into (K6).
+/// wish an approval was merged into (K6), <see cref="ActivationRequestedAtUtc"/> the stored stamp of the bot activation request (#488).
 /// </summary>
 public sealed record WishCommandResult(
     WishOutcome Outcome,
@@ -412,7 +415,8 @@ public sealed record WishCommandResult(
     IReadOnlyList<string>? SlotIds = null,
     long? ConflictingWishId = null,
     bool SetFull = false,
-    DateTime? ExtendedExpiresAtUtc = null)
+    DateTime? ExtendedExpiresAtUtc = null,
+    DateTime? ActivationRequestedAtUtc = null)
 {
     public bool IsSuccess => Outcome == WishOutcome.Success;
 

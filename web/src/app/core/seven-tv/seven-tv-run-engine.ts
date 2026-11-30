@@ -119,6 +119,10 @@ export interface RunFailure {
   httpStatus: number | null;
   errorCode: string | null;
   gqlStatus: number | null;
+  /** Only on an operation that set `rateLimitRetries`: the step ended because 7TV throttled it and
+   *  the retries it allowed were used up (with `0`: the first 429). Absent otherwise, so the
+   *  failures of every other run are unchanged. */
+  rateLimited?: boolean;
 }
 
 /** One 7TV mutation as the engine sends it: the GraphQL text, and where in a successful answer the
@@ -159,7 +163,13 @@ export type SkipReasonKey =
   | 'wishes.start.setUnverified'
   | 'wishes.start.wishChanged'
   | 'wishes.start.wishUnverified'
-  | 'wishes.remove.tooSlow';
+  | 'wishes.remove.tooSlow'
+  // The bot activation's editor mutation, checked before it is sent (#488, plan 2.2).
+  | 'wishes.bot.write.skipped.tokenChanged'
+  | 'wishes.bot.write.skipped.targetChanged'
+  | 'wishes.bot.write.skipped.botUnavailable'
+  | 'wishes.bot.write.skipped.editorPresent'
+  | 'wishes.bot.write.skipped.stateUnreadable';
 
 export interface SkipReason {
   key: SkipReasonKey;
@@ -184,6 +194,11 @@ export type StepGate =
 export interface RunOperation {
   /** Goes into the closing console measurement: `[EmotePurge] 7TV <label> finished`. */
   readonly label: string;
+  /** Rate-limit waits per step before the row gives up. Omitted means `MAX_RATE_LIMIT_RETRIES`, the
+   *  behaviour of every existing run. `0` ends the step at the first 429, disguised or real: no
+   *  pause, no second send; the row is `failed` and `RunFailure.rateLimited` is set (#488, the bot
+   *  activation's editor mutation is never resent on its own). */
+  readonly rateLimitRetries?: number;
   /** How many mutations this row takes. Omitted means one — the delete, the restore and the plain
    *  import. A value below one is treated as one. */
   stepCount?(emote: RunQueueEmote): number;
@@ -314,6 +329,7 @@ interface RunStepFailure {
   httpStatus: number | null;
   errorCode: string | null;
   gqlStatus: number | null;
+  rateLimited?: boolean;
 }
 
 const BEFORE_STEP_FAILED: SkipReason = { key: 'massDelete.errors.beforeStepFailed' };
@@ -575,7 +591,7 @@ export class SevenTvRunEngine {
   ): Observable<RunOneResult> {
     return this.runGatedOne(setId, emote, step, operation, token).pipe(
       retry({
-        count: MAX_RATE_LIMIT_RETRIES,
+        count: operation.rateLimitRetries ?? MAX_RATE_LIMIT_RETRIES,
         delay: (error) => {
           if (!(error instanceof RateLimitHit)) {
             return throwError(() => error);
@@ -600,6 +616,7 @@ export class SevenTvRunEngine {
           httpStatus: null,
           errorCode: null,
           gqlStatus: null,
+          ...(operation.rateLimitRetries === undefined ? {} : { rateLimited: true }),
         }),
       ),
     );
@@ -964,6 +981,7 @@ export class SevenTvRunEngine {
         httpStatus: result.httpStatus,
         errorCode: result.errorCode,
         gqlStatus: result.gqlStatus,
+        ...(result.rateLimited ? { rateLimited: true } : {}),
       });
     } catch (error) {
       console.error('[EmotePurge] 7TV run abortOn hook threw — continuing the run', error);

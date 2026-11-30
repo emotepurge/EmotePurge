@@ -2448,7 +2448,8 @@
       "restore": "the restore",
       "import": "the transfer",
       "undo": "the replace undo",
-      "wish": "adding a wished emote"
+      "wish": "adding a wished emote",
+      "editor": "adding the bot as an editor"
     },
     "tagReport": {
       "pending": "Recording on the tag …",
@@ -2799,6 +2800,7 @@
       "wish_bot_unavailable": "The wish bot cannot work in this channel right now. Decide by hand or try again later.",
       "wish_bot_channel_not_listed": "This channel is not released for the wish bot. Only a global admin can activate it here.",
       "wish_bot_activation_forbidden": "The wish bot can be activated by the broadcaster, a global admin and moderators who are 7TV editors of this channel.",
+      "wish_bot_account_changed": "The bot account changed since you prepared the invitation. Reopen the dialog and invite the current bot account.",
       "wish_bot_already_active": "The wish bot is already active in this channel.",
       "wish_not_bot_owned": "The bot did not add this entry, so it does not remove it. Remove it by hand.",
       "wish_start_unconfirmed": "The start date of this wish is not confirmed yet, so the bot does not remove it yet. Try again later or decide by hand.",
@@ -2934,7 +2936,20 @@
     },
     "reason": {
       "expired": "Its time is up. Decide whether the emote stays.",
+      "protected": "The emote is used too much to be removed automatically. Decide whether it stays.",
+      "coverage_gap": "Chat data is missing for the run time, so the usage is uncertain. Decide whether the emote stays.",
+      "not_bot_owned": "The bot did not add this emote, so it does not remove it. Decide whether it stays.",
+      "ownership_lost": "The entry in the set has changed since it was added, so the bot leaves it alone. Decide whether the emote stays.",
+      "unconfirmed": "The bot added the emote, but 7TV did not confirm it in time. Have it checked again if the entry offers that, or link the entry.",
+      "bot_unavailable": "The bot could not remove the emote because it cannot work right now. Decide whether it stays.",
       "unconfirmed_start": "7TV has not yet confirmed when the emote entered the set, so a person decides here.",
+      "already_in_set": "The emote is already in the set. Link the entry to the wish.",
+      "repair_review": "The bot repaired the entry last. Check whether the emote should stay as it is.",
+      "alias_conflict": "The alias is already taken in the set. Change it and try again.",
+      "set_full": "The set is full. Make room and try again.",
+      "emote_gone": "The emote no longer exists on 7TV.",
+      "not_editor": "The bot is not an editor of this channel in 7TV and could not add the emote.",
+      "unknown": "Adding the emote failed for an unknown reason. Try again.",
       "other": "This one needs a decision."
     },
     "source": {
@@ -2956,7 +2971,9 @@
       "approveExtend": "Approve as extension",
       "reject": "Reject",
       "unlink": "Unlink",
-      "delete": "Delete"
+      "delete": "Delete",
+      "recheck": "Have the bot check again",
+      "botRemove": "Have the bot remove it"
     },
     "row": {
       "probation": "Probation",
@@ -3032,7 +3049,8 @@
       "reject": "Reject the wish “{{ name }}”? Nothing changes in 7TV.\nRefund the channel points in Twitch, in the redemption queue.",
       "unlink": "Unlink “{{ name }}”? The wish is open again, and this set entry is not linked to it automatically again. Nothing changes in 7TV.",
       "delete": "Delete wish “{{ name }}” for good? The requester and redemption text are deleted with it.",
-      "deleteKept": "Delete wish “{{ name }}” for good? The requester and redemption text are deleted with it. The emote stays in the set. If the entry is free afterwards, you can put it on a timer again via “Take over from the set” with a new duration."
+      "deleteKept": "Delete wish “{{ name }}” for good? The requester and redemption text are deleted with it. The emote stays in the set. If the entry is free afterwards, you can put it on a timer again via “Take over from the set” with a new duration.",
+      "botRemove": "Have the bot remove “{{ name }}”? The bot takes the emote out of the set and the wish ends."
     },
     "pending": {
       "title": "Open",
@@ -3370,6 +3388,199 @@
       "noActiveSet": "The channel has no active set in 7TV.",
       "wishChanged": "The wish has changed in the meantime.",
       "wishUnverified": "The wish could not be reloaded just now."
+    },
+    "bot": {
+      "write": {
+        "skipped": {
+          "tokenChanged": "The 7TV token was removed or replaced.",
+          "targetChanged": "The channel or the bot account has changed.",
+          "botUnavailable": "The bot account is not available right now.",
+          "editorPresent": "The bot account is already an editor or has been invited.",
+          "stateUnreadable": "The editor entry could not be checked with 7TV just now. Please try again later."
+        }
+      },
+      "dialog": {
+        "title": "Activate bot mode",
+        "channel": "Channel: {{ name }}",
+        "intro": "The wish bot adds wish emotes to this channel's set itself and takes them out again. For that the bot account has to be an editor of this channel in 7TV; if it is not entered there yet, you enter it with your own 7TV token. Please read the three points before you confirm.",
+        "statement": {
+          "removes": "The bot removes wish emotes from the set by itself when they expire.",
+          "mods": "All Twitch mods of the channel may approve wishes and set their duration, even without 7TV rights of their own.",
+          "off": "You can switch bot mode off here. If you remove the bot as an editor in 7TV, it stops writing as well: from its next attempt the channel falls back to the manual flow until you switch bot mode off here or add the bot again. The channel defaults (default duration, probation lead) and switching off remain reserved for you, the broadcaster and the operator."
+        },
+        "consent": {
+          "label": "I have read the three points and want to activate bot mode for this channel.",
+          "missing": "Tick the box first to confirm."
+        },
+        "confirm": "Confirm",
+        "back": "Back",
+        "token": {
+          "heading": "Enter your 7TV token",
+          "hint": "The token stays in this browser and only goes to 7TV, never to Emote Purge. Your tick stays set."
+        },
+        "actions": {
+          "writeAgain": "Enter again",
+          "checkNow": "Check now",
+          "reread": "Read again",
+          "startAgain": "Start again",
+          "restart": "Start over",
+          "recheck": "Check again"
+        },
+        "notice": {
+          "targetChanged": "The channel or the bot account has changed. Nothing was entered; please confirm again.",
+          "tokenInvalid": "7TV did not accept the token. Enter a valid token.",
+          "tokenChanged": "The 7TV token was removed or replaced. Please enter it again."
+        },
+        "invitationMayExist": "An invitation to the bot may already exist in 7TV. Remove the bot there if you no longer want it.",
+        "status": {
+          "targeting": "Reading the channel and the bot's editor entry.",
+          "token": "Your 7TV token is needed for the entry in 7TV.",
+          "preparing": "Preparing the entry.",
+          "writing": "Entering the bot as an editor in 7TV.",
+          "requesting": "Sending the activation to Emote Purge.",
+          "reconciling": "The answer was unclear. Reading the channel's state.",
+          "rereading": "Reading the state again.",
+          "observing": "Waiting for Emote Purge to confirm, up to 60 seconds.",
+          "guidance": {
+            "absentCoarse": "The bot is not entered yet. On a phone Emote Purge enters nothing in 7TV.",
+            "needsRepair": "The bot is already entered, but without the right \"Manage emote sets\".",
+            "unreadable": "The bot's editor entry could not be read from 7TV just now."
+          },
+          "writeFailed": {
+            "lackingPrivileges": "7TV does not allow you to manage editors. The bot was not entered.",
+            "rejected": "7TV rejected the entry: {{message}}",
+            "rejectedNoText": "7TV rejected the entry.",
+            "unknown": "It is unclear whether the bot was entered.",
+            "tokenInvalid": "7TV did not accept the token."
+          },
+          "skipped": {
+            "editorPresent": "The bot is already an editor or invited; nothing was written.",
+            "stateUnreadable": "The editor entry could not be checked with 7TV just now. Nothing was written.",
+            "botUnavailable": "The bot account is not available right now. Nothing was sent."
+          },
+          "throttled": "7TV is throttling right now. The bot was not entered; try again later.",
+          "notStarted": {
+            "busy": "Another 7TV action is running. Nothing was entered.",
+            "timeout": "The preparation took too long. Nothing was entered.",
+            "botUnavailable": "The bot is not available right now.",
+            "forbidden": "You may not activate bot mode in this channel.",
+            "ownerUnknown": {
+              "none": "The channel's owner has no 7TV account, so the bot cannot be entered.",
+              "unavailable": "The channel owner's 7TV account could not be determined just now."
+            },
+            "unreadable": "The channel's state could not be read. Nothing was entered.",
+            "channelRefused": "The channel does not allow bot mode right now."
+          },
+          "alreadyActive": {
+            "bot": "Bot mode is already active in this channel.",
+            "fallback": "Bot mode is already activated in this channel, but the bot is not writing right now.",
+            "other": "Bot mode is already activated in this channel."
+          },
+          "requestOpen": "An activation request is already open for this channel. This dialog did not send it.",
+          "requestOpenSince": "An activation request has been open for this channel since {{since}}. This dialog did not send it.",
+          "versionMismatch": "This page is out of date. Bot mode cannot be activated this way.",
+          "unresolved": {
+            "pending": "It is unclear whether the request arrived. The channel shows: a request is open.",
+            "active": "It is unclear whether the request arrived. The channel shows: bot mode is active.",
+            "none": "It is unclear whether the request arrived. The channel shows: no request is open.",
+            "unreadable": "It is unclear whether the request arrived. The channel's state could not be read."
+          },
+          "confirmed": "Bot mode is active.",
+          "confirmedFallback": {
+            "none": "Activated, but the bot is not writing right now.",
+            "not_editor": "Activated, but the bot is no longer an editor of the channel in 7TV. It is not writing right now.",
+            "not_listed": "Activated, but the channel is not released for the bot. It is not writing right now.",
+            "invitation_pending": "Activated, but the bot has not accepted the invitation yet. It is not writing right now.",
+            "bot_account_changed": "Activated, but the bot account has changed. It is not writing right now.",
+            "other": "Activated, but the bot is not writing right now."
+          },
+          "activationFailed": {
+            "not_editor": "The activation failed: the bot is not an editor of the channel in 7TV.",
+            "invitation_not_accepted": "The activation failed: the bot did not accept the invitation.",
+            "bot_account_changed": "The activation failed: the bot account has changed.",
+            "invitation_accept_unresolved": "The activation failed: it is unclear whether the bot accepted the invitation.",
+            "invitation_accepted_after_abort": "The activation failed, but the bot accepted the invitation afterwards. Remove it in 7TV if you do not want it.",
+            "other": "The activation failed."
+          },
+          "withdrawn": "The request was withdrawn. Bot mode is not active.",
+          "replaced": "The request was replaced by a newer one. The channel section shows it.",
+          "supersededActive": "Bot mode is active, but not through this request.",
+          "unconfirmed": "Not confirmed yet. Bot mode does not count as active. With a fresh invitation the confirmation can take a few minutes, longer if 7TV cannot be read; it goes on in the background."
+        },
+        "reread": {
+          "reading": "Reading the editor entry again.",
+          "usableEditor": "Read again: the bot is already an editor of the channel. You can have the activation checked now.",
+          "usableInvitation": "Read again: the bot is already invited. You can have the activation checked now.",
+          "absent": "Read again: the bot is not entered yet.",
+          "absentNoWrite": "Read again: the bot is not entered yet. The channel owner or an editor with \"Manage editors\" has to enter it in 7TV.",
+          "unreadable": "The editor entry could not be read."
+        },
+        "guidance": {
+          "openProfile": "Open the bot's 7TV profile",
+          "absentCoarse": {
+            "step1": "Open the bot's 7TV profile (link below) on a computer.",
+            "step2": "Enter the bot there as an editor of your channel with the right \"Manage emote sets\", or open this dialog on a computer.",
+            "step3": "Then click \"Read again\" here."
+          },
+          "needsRepair": {
+            "step1": "In 7TV open your channel's editors and give the bot the right \"Manage emote sets\". Do not remove it.",
+            "step2": "Then click \"Read again\" here."
+          }
+        }
+      },
+      "reload": "Please reload the page.",
+      "title": "Bot mode",
+      "intro": "In bot mode the wish bot adds wish emotes to the set itself and takes them out again.",
+      "state": {
+        "off": "Bot mode is off. Wishes are handled by hand.",
+        "pending": "Confirmation pending.",
+        "pendingSince": "The request has been open since {{since}}.",
+        "active": "The bot handles wishes on its own.",
+        "activeSince": "Active since {{since}}.",
+        "fallback": "The bot is paused for now. Until it writes again, wishes are handled by hand.",
+        "restricted": "Only the broadcaster, whoever activated the bot, and the operator can switch bot mode off."
+      },
+      "unavailable": "Bot mode is currently not available.",
+      "cannotActivate": "Bot mode can be activated by the broadcaster, the operator and moderators who are 7TV editors of this channel.",
+      "activatedBy": "Activated by {{login}}.",
+      "activate": "Activate bot mode",
+      "deactivate": "Switch off",
+      "withdraw": "Withdraw request",
+      "recheck": "Check again",
+      "saved": {
+        "withdrawn": "The request was withdrawn.",
+        "alreadyActive": "Bot mode has been confirmed in the meantime.",
+        "conflict": "The request has been renewed in the meantime.",
+        "deactivated": "Bot mode was switched off."
+      },
+      "suspended": {
+        "none": "The bot is not available right now, or its editor status is being checked.",
+        "not_editor": "The bot is no longer an editor of the channel in 7TV.",
+        "not_listed": "The channel is not released for the bot.",
+        "invitation_pending": "The bot has not accepted the invitation yet.",
+        "bot_account_changed": "The bot account has changed.",
+        "other": "The bot is not writing right now."
+      },
+      "activationError": {
+        "not_editor": "The last activation failed: the bot was not an editor of the channel in 7TV.",
+        "invitation_not_accepted": "The last activation failed: the bot did not accept the invitation.",
+        "bot_account_changed": "The last activation failed: the bot account changed.",
+        "invitation_accept_unresolved": "The last activation ended unresolved: it is unclear whether the bot accepted the invitation.",
+        "invitation_accepted_after_abort": "The bot accepted the invitation after the activation had been withdrawn. Remove the bot as an editor in 7TV if you do not want it.",
+        "other": "The last activation did not complete."
+      },
+      "deactivateConfirm": {
+        "message": "Switch bot mode off?\n\nRunning wishes become reminders; the bot removes nothing anymore.\n\nThe bot stays an editor in 7TV until you remove it there."
+      },
+      "row": {
+        "approved": "The bot is adding the emote.",
+        "unconfirmed": "Added, confirmation from 7TV is pending.",
+        "removing": "The bot is removing the emote.",
+        "removesAtExpiry": "Bot removes at expiry"
+      },
+      "fallback": {
+        "hint": "Until the bot writes again, handle wishes by hand."
+      }
     },
     "add": {
       "starting": "Preparing to add …",

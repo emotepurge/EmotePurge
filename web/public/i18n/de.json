@@ -2448,7 +2448,8 @@
       "restore": "die Wiederherstellung",
       "import": "die Übertragung",
       "undo": "die Rücknahme der Ersetzungen",
-      "wish": "das Hinzufügen eines Wunsch-Emotes"
+      "wish": "das Hinzufügen eines Wunsch-Emotes",
+      "editor": "das Eintragen des Bots als Editor"
     },
     "tagReport": {
       "pending": "Wird beim Tag vermerkt …",
@@ -2799,6 +2800,7 @@
       "wish_bot_unavailable": "Der Wunsch-Bot kann in diesem Kanal gerade nicht arbeiten. Entscheide von Hand oder versuche es später erneut.",
       "wish_bot_channel_not_listed": "Dieser Kanal ist für den Wunsch-Bot nicht freigegeben. Hier kann ihn nur ein globaler Admin aktivieren.",
       "wish_bot_activation_forbidden": "Den Wunsch-Bot aktivieren dürfen der Broadcaster, ein globaler Admin und Moderatoren, die in 7TV Editor dieses Kanals sind.",
+      "wish_bot_account_changed": "Das Bot-Konto hat sich geändert, seit du die Einladung vorbereitet hast. Lade den Dialog neu und lade das aktuelle Bot-Konto ein.",
       "wish_bot_already_active": "Der Wunsch-Bot ist in diesem Kanal bereits aktiv.",
       "wish_not_bot_owned": "Diesen Eintrag hat nicht der Bot hinzugefügt, deshalb entfernt er ihn nicht. Entferne ihn von Hand.",
       "wish_start_unconfirmed": "Das Startdatum dieses Wunsches ist noch nicht bestätigt, deshalb entfernt der Bot ihn noch nicht. Versuche es später erneut oder entscheide von Hand.",
@@ -2934,7 +2936,20 @@
     },
     "reason": {
       "expired": "Die Laufzeit ist um. Entscheide, ob das Emote bleibt.",
+      "protected": "Das Emote wird zu oft genutzt, um es automatisch zu entfernen. Entscheide, ob es bleibt.",
+      "coverage_gap": "Für die Laufzeit fehlen Chat-Daten, die Nutzung ist unsicher. Entscheide, ob das Emote bleibt.",
+      "not_bot_owned": "Dieses Emote hat nicht der Bot hinzugefügt, deshalb entfernt er es nicht. Entscheide, ob es bleibt.",
+      "ownership_lost": "Der Eintrag im Set hat sich seit dem Hinzufügen geändert, der Bot fasst ihn nicht an. Entscheide, ob das Emote bleibt.",
+      "unconfirmed": "Der Bot hat das Emote hinzugefügt, 7TV hat es aber nicht rechtzeitig bestätigt. Lass es erneut prüfen, falls der Eintrag das anbietet, oder verknüpfe den Eintrag.",
+      "bot_unavailable": "Der Bot konnte das Emote nicht entfernen, weil er gerade nicht arbeiten kann. Entscheide, ob es bleibt.",
       "unconfirmed_start": "Wann das Emote ins Set kam, hat 7TV noch nicht bestätigt. Deshalb entscheidet hier ein Mensch.",
+      "already_in_set": "Das Emote ist schon im Set. Verknüpfe den Eintrag mit dem Wunsch.",
+      "repair_review": "Der Bot hat den Eintrag zuletzt repariert. Prüfe, ob das Emote so bleiben soll.",
+      "alias_conflict": "Der Alias ist im Set schon vergeben. Ändere ihn und versuche es erneut.",
+      "set_full": "Das Set ist voll. Schaffe Platz und versuche es erneut.",
+      "emote_gone": "Das Emote gibt es bei 7TV nicht mehr.",
+      "not_editor": "Der Bot ist in 7TV nicht Editor dieses Kanals und konnte das Emote nicht hinzufügen.",
+      "unknown": "Das Hinzufügen ist aus einem unbekannten Grund gescheitert. Versuche es erneut.",
       "other": "Hier ist eine Entscheidung nötig."
     },
     "source": {
@@ -2956,7 +2971,9 @@
       "approveExtend": "Als Verlängerung freigeben",
       "reject": "Ablehnen",
       "unlink": "Zuordnung lösen",
-      "delete": "Löschen"
+      "delete": "Löschen",
+      "recheck": "Vom Bot erneut prüfen lassen",
+      "botRemove": "Vom Bot entfernen lassen"
     },
     "row": {
       "probation": "Probezeit",
@@ -3032,7 +3049,8 @@
       "reject": "Wunsch „{{ name }}“ ablehnen? In 7TV wird nichts geändert.\nDie Kanalpunkte erstattest du in Twitch, in der Warteschlange der Einlösungen.",
       "unlink": "Zuordnung von „{{ name }}“ lösen? Der Wunsch ist danach wieder offen, und dieser Eintrag im Set wird ihm nicht noch einmal automatisch zugeordnet. In 7TV wird nichts geändert.",
       "delete": "Wunsch „{{ name }}“ endgültig löschen? Wünschender und Einlösetext werden mitgelöscht.",
-      "deleteKept": "Wunsch „{{ name }}“ endgültig löschen? Wünschender und Einlösetext werden mitgelöscht. Das Emote bleibt im Set. Ist der Eintrag danach frei, kannst du es über „Bestand übernehmen“ mit neuer Laufzeit wieder auf Zeit setzen."
+      "deleteKept": "Wunsch „{{ name }}“ endgültig löschen? Wünschender und Einlösetext werden mitgelöscht. Das Emote bleibt im Set. Ist der Eintrag danach frei, kannst du es über „Bestand übernehmen“ mit neuer Laufzeit wieder auf Zeit setzen.",
+      "botRemove": "„{{ name }}“ vom Bot entfernen lassen? Der Bot nimmt das Emote aus dem Set und der Wunsch endet."
     },
     "pending": {
       "title": "Offen",
@@ -3370,6 +3388,199 @@
       "noActiveSet": "Der Kanal hat in 7TV kein aktives Set.",
       "wishChanged": "Der Wunsch hat sich inzwischen geändert.",
       "wishUnverified": "Der Wunsch ließ sich gerade nicht neu laden."
+    },
+    "bot": {
+      "write": {
+        "skipped": {
+          "tokenChanged": "Das 7TV-Token wurde entfernt oder ersetzt.",
+          "targetChanged": "Der Kanal oder das Bot-Konto hat sich geändert.",
+          "botUnavailable": "Das Bot-Konto ist gerade nicht verfügbar.",
+          "editorPresent": "Das Bot-Konto ist schon Editor oder eingeladen.",
+          "stateUnreadable": "Der Editor-Eintrag konnte gerade nicht bei 7TV geprüft werden. Bitte später erneut versuchen."
+        }
+      },
+      "dialog": {
+        "title": "Bot-Modus aktivieren",
+        "channel": "Kanal: {{ name }}",
+        "intro": "Der Wunsch-Bot trägt Wunsch-Emotes selbst ins Set dieses Kanals ein und nimmt sie wieder heraus. Dafür muss das Bot-Konto in 7TV Editor dieses Kanals sein; falls es dort noch nicht eingetragen ist, trägst du es mit deinem eigenen 7TV-Token ein. Bitte lies die drei Punkte, bevor du bestätigst.",
+        "statement": {
+          "removes": "Der Bot entfernt Wunsch-Emotes bei Ablauf selbst aus dem Set.",
+          "mods": "Alle Twitch-Mods des Kanals dürfen Wünsche freigeben und ihre Laufzeit setzen, auch ohne eigene 7TV-Rechte.",
+          "off": "Abschalten kannst du den Bot-Modus hier. Trägst du den Bot in 7TV als Editor aus, hört er ebenfalls auf zu schreiben: Ab seinem nächsten Versuch fällt der Kanal in den manuellen Ablauf zurück, bis du hier abschaltest oder den Bot wieder einträgst. Die Kanal-Vorgaben (Standardlaufzeit, Vorlauf der Probezeit) und das Abschalten bleiben dir, dem Broadcaster und dem Betreiber vorbehalten."
+        },
+        "consent": {
+          "label": "Ich habe die drei Punkte gelesen und will den Bot-Modus für diesen Kanal aktivieren.",
+          "missing": "Setze zuerst den Haken, um zu bestätigen."
+        },
+        "confirm": "Bestätigen",
+        "back": "Zurück",
+        "token": {
+          "heading": "7TV-Token eingeben",
+          "hint": "Das Token bleibt in diesem Browser und geht nur an 7TV, nie an Emote Purge. Dein Haken bleibt gesetzt."
+        },
+        "actions": {
+          "writeAgain": "Erneut eintragen",
+          "checkNow": "Jetzt prüfen",
+          "reread": "Erneut lesen",
+          "startAgain": "Nochmal starten",
+          "restart": "Neu beginnen",
+          "recheck": "Erneut prüfen"
+        },
+        "notice": {
+          "targetChanged": "Der Kanal oder das Bot-Konto hat sich geändert. Es wurde nichts eingetragen; bestätige bitte neu.",
+          "tokenInvalid": "7TV hat das Token nicht angenommen. Gib ein gültiges Token ein.",
+          "tokenChanged": "Das 7TV-Token wurde entfernt oder ersetzt. Gib es bitte erneut ein."
+        },
+        "invitationMayExist": "Eine Einladung an den Bot kann in 7TV schon bestehen. Trage den Bot dort wieder aus, falls du ihn nicht mehr willst.",
+        "status": {
+          "targeting": "Der Kanal und der Editor-Eintrag des Bots werden gelesen.",
+          "token": "Für den Eintrag in 7TV wird dein 7TV-Token gebraucht.",
+          "preparing": "Der Eintrag wird vorbereitet.",
+          "writing": "Der Bot wird bei 7TV als Editor eingetragen.",
+          "requesting": "Die Aktivierung wird an Emote Purge gesendet.",
+          "reconciling": "Die Antwort war unklar. Der Stand des Kanals wird gelesen.",
+          "rereading": "Der Stand wird neu gelesen.",
+          "observing": "Warte auf die Bestätigung durch Emote Purge, bis zu 60 Sekunden.",
+          "guidance": {
+            "absentCoarse": "Der Bot ist noch nicht eingetragen. Auf dem Handy trägt Emote Purge nichts bei 7TV ein.",
+            "needsRepair": "Der Bot ist schon eingetragen, aber ohne das Recht „Emote-Sets verwalten“.",
+            "unreadable": "Der Editor-Eintrag des Bots konnte gerade nicht bei 7TV gelesen werden."
+          },
+          "writeFailed": {
+            "lackingPrivileges": "7TV erlaubt dir nicht, Editoren zu verwalten. Der Bot wurde nicht eingetragen.",
+            "rejected": "7TV hat den Eintrag abgelehnt: {{message}}",
+            "rejectedNoText": "7TV hat den Eintrag abgelehnt.",
+            "unknown": "Ob der Bot eingetragen wurde, ist unklar.",
+            "tokenInvalid": "7TV hat das Token nicht angenommen."
+          },
+          "skipped": {
+            "editorPresent": "Der Bot ist schon Editor oder eingeladen, es wurde nichts geschrieben.",
+            "stateUnreadable": "Der Editor-Eintrag konnte gerade nicht bei 7TV geprüft werden. Es wurde nichts geschrieben.",
+            "botUnavailable": "Das Bot-Konto ist gerade nicht verfügbar. Es wurde nichts gesendet."
+          },
+          "throttled": "7TV drosselt gerade. Der Bot wurde nicht eingetragen; versuche es später erneut.",
+          "notStarted": {
+            "busy": "Gerade läuft eine andere 7TV-Aktion. Es wurde nichts eingetragen.",
+            "timeout": "Die Vorbereitung hat zu lange gedauert. Es wurde nichts eingetragen.",
+            "botUnavailable": "Der Bot ist gerade nicht verfügbar.",
+            "forbidden": "Du darfst den Bot-Modus in diesem Kanal nicht aktivieren.",
+            "ownerUnknown": {
+              "none": "Der Inhaber des Kanals hat kein 7TV-Konto, der Bot kann nicht eingetragen werden.",
+              "unavailable": "Das 7TV-Konto des Kanal-Inhabers konnte gerade nicht ermittelt werden."
+            },
+            "unreadable": "Der Stand des Kanals konnte nicht gelesen werden. Es wurde nichts eingetragen.",
+            "channelRefused": "Der Kanal lässt den Bot-Modus gerade nicht zu."
+          },
+          "alreadyActive": {
+            "bot": "Der Bot-Modus ist in diesem Kanal schon aktiv.",
+            "fallback": "Der Bot-Modus ist in diesem Kanal schon aktiviert, der Bot schreibt gerade aber nicht.",
+            "other": "Der Bot-Modus ist in diesem Kanal schon aktiviert."
+          },
+          "requestOpen": "Für diesen Kanal liegt schon eine Aktivierungsanfrage. Sie wurde nicht von diesem Dialog gesendet.",
+          "requestOpenSince": "Für diesen Kanal liegt seit {{since}} eine Aktivierungsanfrage. Sie wurde nicht von diesem Dialog gesendet.",
+          "versionMismatch": "Diese Seite ist veraltet. Der Bot-Modus kann so nicht aktiviert werden.",
+          "unresolved": {
+            "pending": "Unklar, ob die Anfrage ankam. Der Kanal zeigt: eine Anfrage ist offen.",
+            "active": "Unklar, ob die Anfrage ankam. Der Kanal zeigt: der Bot-Modus ist aktiv.",
+            "none": "Unklar, ob die Anfrage ankam. Der Kanal zeigt: es liegt keine Anfrage.",
+            "unreadable": "Unklar, ob die Anfrage ankam. Der Stand des Kanals ließ sich nicht lesen."
+          },
+          "confirmed": "Der Bot-Modus ist aktiv.",
+          "confirmedFallback": {
+            "none": "Aktiviert, aber der Bot schreibt gerade nicht.",
+            "not_editor": "Aktiviert, aber der Bot ist in 7TV kein Editor des Kanals mehr. Er schreibt gerade nicht.",
+            "not_listed": "Aktiviert, aber der Kanal ist für den Bot nicht freigegeben. Er schreibt gerade nicht.",
+            "invitation_pending": "Aktiviert, aber der Bot hat die Einladung noch nicht angenommen. Er schreibt gerade nicht.",
+            "bot_account_changed": "Aktiviert, aber das Bot-Konto hat gewechselt. Er schreibt gerade nicht.",
+            "other": "Aktiviert, aber der Bot schreibt gerade nicht."
+          },
+          "activationFailed": {
+            "not_editor": "Die Aktivierung ist gescheitert: Der Bot ist in 7TV kein Editor des Kanals.",
+            "invitation_not_accepted": "Die Aktivierung ist gescheitert: Der Bot hat die Einladung nicht angenommen.",
+            "bot_account_changed": "Die Aktivierung ist gescheitert: Das Bot-Konto hat gewechselt.",
+            "invitation_accept_unresolved": "Die Aktivierung ist gescheitert: Ob der Bot die Einladung angenommen hat, ist unklar.",
+            "invitation_accepted_after_abort": "Die Aktivierung ist gescheitert, der Bot hat die Einladung aber nachträglich angenommen. Trage ihn in 7TV aus, falls du ihn nicht willst.",
+            "other": "Die Aktivierung ist gescheitert."
+          },
+          "withdrawn": "Die Anfrage wurde zurückgezogen. Der Bot-Modus ist nicht aktiv.",
+          "replaced": "Die Anfrage wurde durch eine neuere ersetzt. Der Abschnitt im Kanal zeigt sie.",
+          "supersededActive": "Der Bot-Modus ist aktiv, aber nicht durch diese Anfrage.",
+          "unconfirmed": "Noch nicht bestätigt. Der Bot-Modus gilt nicht als aktiv. Bei einer frischen Einladung kann die Bestätigung einige Minuten dauern, bei unlesbarem 7TV länger; sie läuft im Hintergrund weiter."
+        },
+        "reread": {
+          "reading": "Der Editor-Eintrag wird neu gelesen.",
+          "usableEditor": "Neu gelesen: Der Bot ist schon Editor des Kanals. Du kannst die Aktivierung jetzt prüfen lassen.",
+          "usableInvitation": "Neu gelesen: Der Bot ist schon eingeladen. Du kannst die Aktivierung jetzt prüfen lassen.",
+          "absent": "Neu gelesen: Der Bot ist noch nicht eingetragen.",
+          "absentNoWrite": "Neu gelesen: Der Bot ist noch nicht eingetragen. Der Inhaber des Kanals oder ein Editor mit „Editoren verwalten“ muss ihn in 7TV eintragen.",
+          "unreadable": "Der Editor-Eintrag konnte nicht gelesen werden."
+        },
+        "guidance": {
+          "openProfile": "7TV-Profil des Bots öffnen",
+          "absentCoarse": {
+            "step1": "Öffne das 7TV-Profil des Bots (Link unten) an einem Rechner.",
+            "step2": "Trage den Bot dort als Editor deines Kanals ein, mit dem Recht „Emote-Sets verwalten“, oder öffne diesen Dialog an einem Rechner.",
+            "step3": "Klicke danach hier auf „Erneut lesen“."
+          },
+          "needsRepair": {
+            "step1": "Öffne in 7TV die Editoren deines Kanals und gib dem Bot das Recht „Emote-Sets verwalten“. Trage ihn dabei nicht aus.",
+            "step2": "Klicke danach hier auf „Erneut lesen“."
+          }
+        }
+      },
+      "reload": "Bitte lade die Seite neu.",
+      "title": "Bot-Modus",
+      "intro": "Im Bot-Modus trägt der Wunsch-Bot Wunsch-Emotes selbst ins Set ein und nimmt sie wieder heraus.",
+      "state": {
+        "off": "Der Bot-Modus ist aus. Wünsche werden von Hand erledigt.",
+        "pending": "Bestätigung steht aus.",
+        "pendingSince": "Die Anfrage ist seit {{since}} offen.",
+        "active": "Der Bot erledigt Wünsche selbst.",
+        "activeSince": "Aktiv seit {{since}}.",
+        "fallback": "Der Bot pausiert gerade. Bis er wieder schreibt, werden Wünsche von Hand erledigt.",
+        "restricted": "Den Bot-Modus abschalten dürfen nur der Broadcaster, wer ihn aktiviert hat, und der Betreiber."
+      },
+      "unavailable": "Der Bot-Modus ist derzeit nicht verfügbar.",
+      "cannotActivate": "Aktivieren dürfen der Broadcaster, der Betreiber und Moderatoren, die in 7TV Editor dieses Kanals sind.",
+      "activatedBy": "Aktiviert von {{login}}.",
+      "activate": "Bot-Modus aktivieren",
+      "deactivate": "Abschalten",
+      "withdraw": "Anfrage zurückziehen",
+      "recheck": "Erneut prüfen",
+      "saved": {
+        "withdrawn": "Die Anfrage wurde zurückgezogen.",
+        "alreadyActive": "Der Bot-Modus wurde inzwischen bestätigt.",
+        "conflict": "Die Anfrage wurde inzwischen erneuert.",
+        "deactivated": "Der Bot-Modus wurde abgeschaltet."
+      },
+      "suspended": {
+        "none": "Der Bot ist gerade nicht verfügbar, oder sein Editor-Status wird geprüft.",
+        "not_editor": "Der Bot ist in 7TV nicht mehr Editor des Kanals.",
+        "not_listed": "Der Kanal ist für den Bot nicht freigegeben.",
+        "invitation_pending": "Der Bot hat die Einladung noch nicht angenommen.",
+        "bot_account_changed": "Das Bot-Konto hat gewechselt.",
+        "other": "Der Bot schreibt gerade nicht."
+      },
+      "activationError": {
+        "not_editor": "Die letzte Aktivierung ist gescheitert: Der Bot war in 7TV nicht Editor des Kanals.",
+        "invitation_not_accepted": "Die letzte Aktivierung ist gescheitert: Der Bot hat die Einladung nicht angenommen.",
+        "bot_account_changed": "Die letzte Aktivierung ist gescheitert: Das Bot-Konto hat gewechselt.",
+        "invitation_accept_unresolved": "Die letzte Aktivierung blieb offen: Es ist unklar, ob der Bot die Einladung angenommen hat.",
+        "invitation_accepted_after_abort": "Der Bot hat die Einladung angenommen, nachdem die Aktivierung zurückgezogen war. Trage den Bot in 7TV als Editor aus, falls du ihn nicht willst.",
+        "other": "Die letzte Aktivierung wurde nicht abgeschlossen."
+      },
+      "deactivateConfirm": {
+        "message": "Bot-Modus abschalten?\n\nLaufende Wünsche werden zu Erinnerungen; der Bot entfernt nichts mehr.\n\nDer Bot bleibt in 7TV Editor, bis du ihn dort austrägst."
+      },
+      "row": {
+        "approved": "Der Bot fügt das Emote hinzu.",
+        "unconfirmed": "Hinzugefügt, die Bestätigung von 7TV steht aus.",
+        "removing": "Der Bot entfernt das Emote.",
+        "removesAtExpiry": "Bot entfernt bei Ablauf"
+      },
+      "fallback": {
+        "hint": "Bis der Bot wieder schreibt, erledigst du Wünsche von Hand."
+      }
     },
     "add": {
       "starting": "Hinzufügen wird vorbereitet …",

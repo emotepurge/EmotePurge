@@ -70,6 +70,9 @@ public class WishEndpointsTests : IClassFixture<ApiFactory>
         { "GET", "/api/channels/{0}/wishes/bot", null },
         { "POST", "/api/channels/{0}/wishes/bot/activate", null },
         { "DELETE", "/api/channels/{0}/wishes/bot", null },
+        // #488 T2: the guarded activation and the withdrawal sit on the same group.
+        { "POST", "/api/channels/{0}/wishes/bot/activation", """{"expectedBotSevenTvUserId":"01BOT","expectedTwitchChannelId":"1001"}""" },
+        { "DELETE", "/api/channels/{0}/wishes/bot/request?requestedAtUtc=2026-11-29T10:00:00.123456Z", null },
     };
 
     // ---- AK13: the filter ladder on every route ----
@@ -386,6 +389,7 @@ public class WishEndpointsTests : IClassFixture<ApiFactory>
         // #487 T7: the channel routes of the bot mode.
         { WishOutcome.BotUnavailable, HttpStatusCode.Conflict, ApiErrorCodes.WishBotUnavailable },
         { WishOutcome.BotAlreadyActive, HttpStatusCode.Conflict, ApiErrorCodes.WishBotAlreadyActive },
+        { WishOutcome.BotAccountChanged, HttpStatusCode.Conflict, ApiErrorCodes.WishBotAccountChanged },
         { WishOutcome.NotBotOwned, HttpStatusCode.Conflict, ApiErrorCodes.WishNotBotOwned },
         { WishOutcome.StartUnconfirmed, HttpStatusCode.Conflict, ApiErrorCodes.WishStartUnconfirmed },
         { WishOutcome.BotSetChanged, HttpStatusCode.Conflict, ApiErrorCodes.WishBotSetChanged },
@@ -825,9 +829,9 @@ public class WishEndpointsTests : IClassFixture<ApiFactory>
                     || raw.StartsWith("/api/wishes", StringComparison.Ordinal)))
             .ToList();
 
-        // 23 channel routes (the Routes table, with the four bot routes of #487 T7), the six reward routes
+        // 25 channel routes (the Routes table, with the four bot routes of #487 T7 and the two of #488 T2), the six reward routes
         // (WishCaptureEndpointsTests) and the two overview reads: the scan is not vacuous.
-        Assert.Equal(31, endpoints.Count);
+        Assert.Equal(33, endpoints.Count);
         foreach (var endpoint in endpoints)
         {
             var handler = endpoint.Metadata.GetMetadata<MethodInfo>();

@@ -96,8 +96,12 @@ describe('WishSettingsSection', () => {
   >;
 
   let getRewards: ReturnType<typeof vi.fn>;
+  let getBot: ReturnType<typeof vi.fn>;
 
-  async function create(captureEnabled = false): Promise<ComponentFixture<WishSettingsSection>> {
+  async function create(
+    captureEnabled = false,
+    botModeAvailable = false,
+  ): Promise<ComponentFixture<WishSettingsSection>> {
     FakeEventSource.instances = [];
     TestBed.configureTestingModule({
       imports: [
@@ -108,7 +112,7 @@ describe('WishSettingsSection', () => {
         }),
       ],
       providers: [
-        { provide: WishService, useValue: { getSettings, updateSettings, getRewards } },
+        { provide: WishService, useValue: { getSettings, updateSettings, getRewards, getBot } },
         {
           provide: EVENT_SOURCE_FACTORY,
           useValue: (url: string) => new FakeEventSource(url) as unknown as EventSource,
@@ -118,6 +122,7 @@ describe('WishSettingsSection', () => {
     const fixture = TestBed.createComponent(WishSettingsSection);
     fixture.componentRef.setInput('channelName', 'sensitron');
     fixture.componentRef.setInput('captureEnabled', captureEnabled);
+    fixture.componentRef.setInput('botModeAvailable', botModeAvailable);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -166,6 +171,7 @@ describe('WishSettingsSection', () => {
 
   beforeEach(() => {
     getRewards = vi.fn(() => new Subject<never>());
+    getBot = vi.fn(() => new Subject<never>());
     getSettings = vi.fn(() => of(read()));
     updateSettings = vi.fn((_channel, body) =>
       of({
@@ -446,6 +452,35 @@ describe('WishSettingsSection', () => {
 
     expect(el(fixture).textContent).toContain('Bot mode is active.');
     expect(input(fixture, 'duration').disabled).toBe(false);
+  });
+
+  it('nests the bot block as an h4 sub-block and reads the bot state of the channel', async () => {
+    getBot.mockReturnValue(
+      of({
+        available: true,
+        listed: true,
+        enabled: false,
+        activationPending: false,
+        activationRequestedAtUtc: null,
+        activationError: null,
+        canActivate: null,
+        canDeactivate: false,
+        suspendedReason: null,
+        editorCheckedAtUtc: null,
+        activatedByLogin: null,
+        activatedAtUtc: null,
+        botSevenTvUserId: null,
+        mode: 'manual',
+        twitchChannelId: null,
+        ownerSevenTvUserId: null,
+        ownerLookup: 'skipped',
+      }),
+    );
+    const fixture = await create(false, true);
+
+    expect(getBot).toHaveBeenCalledWith('sensitron');
+    const heading = el(fixture).querySelector('h4');
+    expect(heading?.textContent?.trim()).toBe('Bot mode');
   });
 
   it('reloads quietly on wish.changed while the form is clean', async () => {

@@ -15,6 +15,9 @@ import {
   UpdateWishBody,
   UpdateWishRewardBody,
   Wish,
+  WishBotActivationAccepted,
+  WishBotActivationExpectation,
+  WishBotChannel,
   WishAdoptableSlot,
   WishConflict,
   WishDetail,
@@ -89,7 +92,7 @@ export class WishService {
     return this.transition(channelName, wishId, 'retry');
   }
 
-  /** Until K4 the server refuses every state (409). */
+  /** Asks the bot to check the wish again (K4 route); the server refuses it with 409 outside the bot's states. */
   recheck(channelName: string, wishId: number): Observable<Wish> {
     return this.transition(channelName, wishId, 'recheck');
   }
@@ -176,6 +179,48 @@ export class WishService {
     return this.http.put<WishSettings>(`${this.base(channelName)}/settings`, body);
   }
 
+  /** The channel's bot state; `includeOwner` adds a 7TV lookup, so only the dialog preparation asks for it. */
+  getBot(
+    channelName: string,
+    options: { includeOwner?: boolean } = {},
+  ): Observable<WishBotChannel> {
+    let params = new HttpParams();
+    if (options.includeOwner) {
+      params = params.set('includeOwner', true);
+    }
+    return this.http.get<WishBotChannel>(this.botBase(channelName), { params });
+  }
+
+  /**
+   * The guarded activation request. Deliberately not the unguarded K4 route `…/bot/activate`, which no
+   * caller here uses: an old image answers this one with 404 instead of an unchecked 202 (plan 2.12).
+   */
+  requestBotActivation(
+    channelName: string,
+    expected: WishBotActivationExpectation,
+  ): Observable<WishBotActivationAccepted> {
+    return this.http.post<WishBotActivationAccepted>(
+      `${this.botBase(channelName)}/activation`,
+      expected,
+    );
+  }
+
+  /** Withdraws a pending request, never an activation; `requestedAtUtc` is the DTO's string, unchanged. */
+  withdrawBotRequest(channelName: string, requestedAtUtc: string): Observable<void> {
+    const params = new HttpParams().set('requestedAtUtc', requestedAtUtc);
+    return this.http.delete<void>(`${this.botBase(channelName)}/request`, { params });
+  }
+
+  /** Switches the bot mode off (204). Only this route ends an activation. */
+  deactivateBot(channelName: string): Observable<void> {
+    return this.http.delete<void>(this.botBase(channelName));
+  }
+
+  /** Queues the bot's removal of a wish's emote (202, the wish). */
+  requestBotRemoval(channelName: string, wishId: number): Observable<Wish> {
+    return this.http.post<Wish>(`${this.base(channelName)}/${wishId}/bot-remove`, null);
+  }
+
   /** Cross-channel list for `my-wishes`, already sorted by the server. */
   listMine(): Observable<WishOverviewItem[]> {
     return this.http.get<WishOverviewItem[]>('/api/wishes/mine');
@@ -195,6 +240,10 @@ export class WishService {
 
   private base(channelName: string): string {
     return `/api/channels/${channelName}/wishes`;
+  }
+
+  private botBase(channelName: string): string {
+    return `${this.base(channelName)}/bot`;
   }
 
   private rewardsBase(channelName: string): string {

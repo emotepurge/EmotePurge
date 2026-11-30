@@ -181,7 +181,9 @@ export class SheetDrag implements OnDestroy {
     // a Dialog (no DialogRef to inject) would otherwise be parked at an inline transform with nothing
     // in flight to ever clear it, and an inline transform on a successful close would still outrank
     // any class-based exit animation the sheet chrome adds later.
-    if (shouldDismiss(distance, velocity) && this.dialogRef) {
+    // A dialog that locked itself (`disableClose`: a write is in flight) is not dismissed by a drag
+    // either; the sheet springs back like after a short pull, the same as Escape and the backdrop do.
+    if (shouldDismiss(distance, velocity) && this.dialogRef && !this.dialogRef.disableClose) {
       this.dialogRef.close();
       return;
     }

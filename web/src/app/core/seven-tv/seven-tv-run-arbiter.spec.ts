@@ -798,7 +798,7 @@ describe('refusedStartMessage', () => {
   });
 
   it('has an entry for every SevenTvRunKind, so the compiler catches a future one going missing', () => {
-    const kinds: SevenTvRunKind[] = ['delete', 'restore', 'import', 'undo', 'wish'];
+    const kinds: SevenTvRunKind[] = ['delete', 'restore', 'import', 'undo', 'wish', 'editor'];
     for (const kind of kinds) {
       expect(SEVEN_TV_RUN_KIND_LABEL_KEY[kind]).toBe(`sevenTvRun.kind.${kind}`);
     }

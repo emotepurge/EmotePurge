@@ -309,6 +309,38 @@ describe('SheetDrag', () => {
     expect(capture.release).not.toHaveBeenCalled();
   });
 
+  it('springs back instead of closing a dialog that set disableClose, and closes again once it is lifted', async () => {
+    // A locked dialog (a write is in flight) must not be dismissed by a drag any more than by Escape.
+    TestBed.resetTestingModule();
+    const dialogRef = { close: vi.fn(), disableClose: true };
+    await TestBed.configureTestingModule({
+      imports: [Host],
+      providers: [{ provide: DialogRef, useValue: dialogRef }],
+    }).compileComponents();
+    const lockedFixture = TestBed.createComponent(Host);
+    lockedFixture.detectChanges();
+    const lockedPane = lockedFixture.nativeElement.querySelector(
+      '.cdk-overlay-pane',
+    ) as HTMLElement;
+    const lockedHandle = lockedFixture.nativeElement.querySelector(
+      '[data-sheet-handle]',
+    ) as HTMLElement;
+
+    down(lockedHandle, 0);
+    move(lockedHandle, SHEET_DISMISS_DISTANCE_PX);
+    up(lockedHandle, SHEET_DISMISS_DISTANCE_PX);
+
+    expect(dialogRef.close).not.toHaveBeenCalled();
+    expect(lockedPane.style.transform).toBe('');
+
+    dialogRef.disableClose = false;
+    down(lockedHandle, 0);
+    move(lockedHandle, SHEET_DISMISS_DISTANCE_PX);
+    up(lockedHandle, SHEET_DISMISS_DISTANCE_PX);
+
+    expect(dialogRef.close).toHaveBeenCalledTimes(1);
+  });
+
   it('clears the transform instead of parking it when there is no DialogRef to close', async () => {
     // A pane that isn't inside an Angular CDK Dialog (no DialogRef to inject) still runs the same
     // gesture — dismissing here must not leave the pane translated with nothing left to undo it.

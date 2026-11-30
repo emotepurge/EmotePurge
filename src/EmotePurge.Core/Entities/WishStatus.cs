@@ -151,6 +151,22 @@ public static class WishBotChannelReasons
         [NotEditor, InvitationNotAccepted, BotAccountChanged, InvitationAcceptUnresolved, InvitationAcceptedAfterAbort];
 }
 
+/// <summary>The values of <c>ownerLookup</c> in <c>GET …/wishes/bot</c> (#488 plan 2.1 (a)): field values, not error codes.</summary>
+public static class WishBotOwnerLookup
+{
+    /// <summary>The caller did not ask (<c>includeOwner</c> missing): no 7TV call was made.</summary>
+    public const string Skipped = "skipped";
+
+    /// <summary>7TV named the account behind the channel's Twitch id.</summary>
+    public const string Ok = "ok";
+
+    /// <summary>The channel has no 7TV account, or the channel row has no Twitch id (no call was made).</summary>
+    public const string None = "none";
+
+    /// <summary>7TV could not say: not readable, rate limited, budget exhausted, or answered without the account id.</summary>
+    public const string Unavailable = "unavailable";
+}
+
 /// <summary>The values of <see cref="Wish.Source"/>.</summary>
 public static class WishSource
 {

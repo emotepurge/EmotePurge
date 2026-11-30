@@ -120,6 +120,7 @@ export const KNOWN_API_ERROR_CODES = new Set([
   'wish_bot_unavailable',
   'wish_bot_channel_not_listed',
   'wish_bot_activation_forbidden',
+  'wish_bot_account_changed',
   'wish_bot_already_active',
   'wish_not_bot_owned',
   'wish_start_unconfirmed',

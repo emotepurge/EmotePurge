@@ -411,6 +411,46 @@ public partial class WishBotPassTests
         }
     }
 
+    // The same through the pending-only withdrawal route (#488): timeout, withdraw with the stamp of the request, and the
+    // acceptance takes effect late: invitation_accepted_after_abort, the bot mode stays off.
+    [Fact]
+    public async Task ATimeoutThenWithdraw_ALateEffect_IsAcceptedAfterAbort()
+    {
+        await SeedAccountAsync(BotA);
+        var channel = await SeedRequestAsync();
+        Editors(BotA, (channel.TwitchId, "PENDING", true));
+        _acceptResults.Enqueue(SevenTvWriteResult.Timeout());
+        _acceptTakesEffect = false;
+
+        await RunPassAsync();
+        DateTime requestedAt;
+        await using (var read = CreateDb())
+        {
+            requestedAt = (await read.ChannelWishSettings.AsNoTracking().SingleAsync(s => s.ChannelId == channel.Id)).BotActivationRequestedAtUtc!.Value;
+        }
+
+        await using (var db = CreateDb())
+        {
+            Assert.Equal(
+                WishOutcome.Success,
+                (await BotService(db).WithdrawRequestAsync(channel.Name, new AuditActor("900001", "admin"), requestedAt)).Outcome);
+        }
+
+        Assert.Equal(WishBotChannelReasons.InvitationAcceptUnresolved, (await SettingsAsync(channel)).BotActivationError);
+
+        TakeEffect(BotA, OwnerOf(channel));
+        _clock.Advance(TimeSpan.FromSeconds(61));
+        await RunPassAsync();
+
+        var settings = await SettingsAsync(channel);
+        Assert.Equal((false, (DateTime?)null, (string?)null, WishBotChannelReasons.InvitationAcceptedAfterAbort),
+            (settings.BotModeEnabled, settings.BotInvitationAttemptAtUtc, settings.BotConsentSevenTvUserId, settings.BotActivationError));
+        Assert.Equal(
+            new Dictionary<string, string> { ["resolved"] = "True", ["afterAbort"] = "True" },
+            Assert.Single(await AuditsAsync(AuditActions.WishBotAcceptInvitation)).Details);
+        Assert.Empty(await AuditsAsync(AuditActions.WishBotActivate));
+    }
+
     // Ok, then DELETE between the send transaction and the fresh read: like a late effect (after abort), and no second
     // audit (the Ok booked one).
     [Fact]
@@ -1004,9 +1044,12 @@ public partial class WishBotPassTests
     private WishBotService BotService(AppDbContext db)
     {
         var wishOptions = new WishOptions { Enabled = true, PilotChannelIds = "*" };
+        var availability = new WishBotAvailability(wishOptions, new BotAccountAvailability(db, new BotAccountOptions { Enabled = true }, _clock));
         return new WishBotService(
             db,
-            new WishBotAvailability(wishOptions, new BotAccountAvailability(db, new BotAccountOptions { Enabled = true }, _clock)),
+            availability,
+            new WishBotChannelStateReader(availability, wishOptions, Substitute.For<IGlobalAdminAllowlist>(), _clock),
+            Substitute.For<ISevenTvEmoteSetListService>(),
             wishOptions,
             Substitute.For<ISevenTvEditorService>(),
             Substitute.For<IModRoleCache>(),

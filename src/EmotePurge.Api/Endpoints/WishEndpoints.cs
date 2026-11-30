@@ -480,6 +480,8 @@ public static class WishEndpoints
                 return Results.Conflict(new { errorCode = ApiErrorCodes.WishBotUnavailable });
             case WishOutcome.BotAlreadyActive:
                 return Results.Conflict(new { errorCode = ApiErrorCodes.WishBotAlreadyActive });
+            case WishOutcome.BotAccountChanged:
+                return Results.Conflict(new { errorCode = ApiErrorCodes.WishBotAccountChanged });
             case WishOutcome.NotBotOwned:
                 return Results.Conflict(new { errorCode = ApiErrorCodes.WishNotBotOwned });
             case WishOutcome.StartUnconfirmed:

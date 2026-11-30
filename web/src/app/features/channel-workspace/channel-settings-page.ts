@@ -22,6 +22,7 @@ import { WishSettingsSection } from './wish-settings-section';
           class="border-t border-border pt-4"
           [channelName]="channelName()"
           [captureEnabled]="wishCaptureEnabled()"
+          [botModeAvailable]="wishBotModeAvailable()"
         />
       }
       @if (chatLogBackfillEnabled()) {
@@ -41,6 +42,8 @@ export class ChannelSettingsPage {
   protected readonly wishesEnabled = signal(false);
   /** K6: the chat capture is on; the wishes block then carries the rewards and the open-wish expiry. */
   protected readonly wishCaptureEnabled = signal(false);
+  /** K5: bot mode can be activated here; the bot block of the wishes block follows it. */
+  protected readonly wishBotModeAvailable = signal(false);
 
   constructor() {
     effect((onCleanup) => {
@@ -49,11 +52,13 @@ export class ChannelSettingsPage {
           this.chatLogBackfillEnabled.set(permissions.chatLogBackfillEnabled);
           this.wishesEnabled.set(permissions.wishesEnabled);
           this.wishCaptureEnabled.set(permissions.wishCaptureEnabled);
+          this.wishBotModeAvailable.set(permissions.wishBotModeAvailable);
         },
         error: () => {
           this.chatLogBackfillEnabled.set(false);
           this.wishesEnabled.set(false);
           this.wishCaptureEnabled.set(false);
+          this.wishBotModeAvailable.set(false);
         },
       });
       onCleanup(() => subscription.unsubscribe());

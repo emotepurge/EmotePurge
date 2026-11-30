@@ -38,6 +38,8 @@ public class WishBotRoutesTokenBoundaryTests : IClassFixture<ApiFactory>
         ("POST", $"/api/channels/{Channel}/wishes/7/bot-remove"),
         ("POST", $"/api/channels/{Channel}/wishes/7/recheck"),
         ("GET", $"/api/channels/{Channel}/permissions"),
+        ("POST", $"/api/channels/{Channel}/wishes/bot/activation"),
+        ("DELETE", $"/api/channels/{Channel}/wishes/bot/request?requestedAtUtc=2026-11-29T10:00:00.123456Z"),
     ];
 
     private readonly ApiFactory _factory;
@@ -56,10 +58,10 @@ public class WishBotRoutesTokenBoundaryTests : IClassFixture<ApiFactory>
         _factory.WishBot.CheckActivationAccessAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(new WishBotActivationCheck(WishBotActivationAccess.Allowed, "1001"));
         _factory.WishBot.IsModeAvailableAsync(Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(true);
-        _factory.WishBot.GetChannelAsync(Arg.Any<string>(), Arg.Any<WishBotCaller>(), Arg.Any<CancellationToken>())
+        _factory.WishBot.GetChannelAsync(Arg.Any<string>(), Arg.Any<WishBotCaller>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(new WishBotChannelDto(
                 true, true, true, false, null, null, true, true, null, new DateTime(2026, 11, 25, 10, 0, 0, DateTimeKind.Utc), "someadmin",
-                new DateTime(2026, 11, 24, 10, 0, 0, DateTimeKind.Utc), "01M7XAHYKT63HSZMS71AW0C5TG"));
+                new DateTime(2026, 11, 24, 10, 0, 0, DateTimeKind.Utc), "01M7XAHYKT63HSZMS71AW0C5TG", "bot", "1001", "01OWNER", WishBotOwnerLookup.Ok));
     }
 
     public static TheoryData<WishOutcome> Outcomes => [.. Enum.GetValues<WishOutcome>()];
@@ -74,6 +76,8 @@ public class WishBotRoutesTokenBoundaryTests : IClassFixture<ApiFactory>
         var result = outcome == WishOutcome.Success ? new WishCommandResult(outcome, Wish: Wish()) : WishCommandResult.Of(outcome);
         _factory.WishBot.ActivateAsync(Arg.Any<string>(), Arg.Any<AuditActor>(), Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(result);
         _factory.WishBot.DeactivateAsync(Arg.Any<string>(), Arg.Any<AuditActor>(), Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(result);
+        _factory.WishBot.ActivateGuardedAsync(Arg.Any<string>(), Arg.Any<AuditActor>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(GuardedResult(result));
+        _factory.WishBot.WithdrawRequestAsync(Arg.Any<string>(), Arg.Any<AuditActor>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(result);
         _factory.Wishes.RequestBotRemovalAsync(Arg.Any<string>(), Arg.Any<long>(), Arg.Any<AuditActor>(), Arg.Any<WishCaptureAccess?>(), Arg.Any<CancellationToken>())
             .Returns(result);
         _factory.Wishes.RecheckAsync(Arg.Any<string>(), Arg.Any<long>(), Arg.Any<AuditActor>(), Arg.Any<WishCaptureAccess?>(), Arg.Any<CancellationToken>())
@@ -99,9 +103,11 @@ public class WishBotRoutesTokenBoundaryTests : IClassFixture<ApiFactory>
         using var logs = new TraceCapture();
         using var factory = Host(logs);
         var failure = new InvalidOperationException("forced failure in the service", new TimeoutException("inner failure"));
-        _factory.WishBot.GetChannelAsync(Arg.Any<string>(), Arg.Any<WishBotCaller>(), Arg.Any<CancellationToken>()).Returns<Task<WishBotChannelDto?>>(_ => throw failure);
+        _factory.WishBot.GetChannelAsync(Arg.Any<string>(), Arg.Any<WishBotCaller>(), Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns<Task<WishBotChannelDto?>>(_ => throw failure);
         _factory.WishBot.ActivateAsync(Arg.Any<string>(), Arg.Any<AuditActor>(), Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns<Task<WishCommandResult>>(_ => throw failure);
         _factory.WishBot.DeactivateAsync(Arg.Any<string>(), Arg.Any<AuditActor>(), Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns<Task<WishCommandResult>>(_ => throw failure);
+        _factory.WishBot.ActivateGuardedAsync(Arg.Any<string>(), Arg.Any<AuditActor>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(Task.FromException<WishCommandResult>(failure));
+        _factory.WishBot.WithdrawRequestAsync(Arg.Any<string>(), Arg.Any<AuditActor>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(Task.FromException<WishCommandResult>(failure));
         _factory.WishBot.IsModeAvailableAsync(Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns<Task<bool>>(_ => throw failure);
         _factory.Wishes.RequestBotRemovalAsync(Arg.Any<string>(), Arg.Any<long>(), Arg.Any<AuditActor>(), Arg.Any<WishCaptureAccess?>(), Arg.Any<CancellationToken>())
             .Returns<Task<WishCommandResult>>(_ => throw failure);
@@ -171,6 +177,17 @@ public class WishBotRoutesTokenBoundaryTests : IClassFixture<ApiFactory>
     // The types the routes answer with have no member that could carry a token, a seal or a credential, so the answers
     // above cannot start to hold one without this test noticing the new member first.
     [Fact]
+    public void TheNewRoutes_HaveNoFieldForTokenMaterial_InRequestOrAnswer()
+    {
+        var body = typeof(Program).Assembly.GetType("EmotePurge.Api.Endpoints.WishBotActivationBody");
+        Assert.NotNull(body);
+        string[] forbidden = ["token", "seal", "jwt", "secret", "credential", "bearer", "password", "authorization"];
+        var names = body!.GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(p => p.Name).ToList();
+        Assert.Equal(["ExpectedBotSevenTvUserId", "ExpectedTwitchChannelId"], names);
+        Assert.DoesNotContain(names, n => forbidden.Any(w => n.Contains(w, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    [Fact]
     public void TheResponseTypes_HaveNoMemberForTokenMaterial()
     {
         Type[] types = [typeof(WishBotChannelDto), typeof(WishDto), typeof(WishSettingsDto), typeof(ChannelPermissionsDto)];
@@ -186,7 +203,11 @@ public class WishBotRoutesTokenBoundaryTests : IClassFixture<ApiFactory>
         }
     }
 
-    private static string Body() => $$"""{"token":"{{Token}}","enabled":true,"Authorization":"Bearer {{Token}}"}""";
+    private static WishCommandResult GuardedResult(WishCommandResult result) =>
+        result.IsSuccess ? result with { ActivationRequestedAtUtc = new DateTime(2026, 11, 29, 10, 0, 0, DateTimeKind.Utc) } : result;
+
+    private static string Body() =>
+        $$"""{"token":"{{Token}}","enabled":true,"Authorization":"Bearer {{Token}}","expectedBotSevenTvUserId":"01BOT","expectedTwitchChannelId":"1001"}""";
 
     // The whole token, its payload and signature segments and the header word.
     private static string[] Watch()

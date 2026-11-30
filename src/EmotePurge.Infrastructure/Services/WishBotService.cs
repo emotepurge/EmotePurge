@@ -3,6 +3,7 @@ using EmotePurge.Core.Services;
 using EmotePurge.Core.SevenTv;
 using EmotePurge.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace EmotePurge.Infrastructure.Services;
 
@@ -22,6 +23,8 @@ namespace EmotePurge.Infrastructure.Services;
 public sealed class WishBotService(
     AppDbContext db,
     IWishBotAvailability availability,
+    IWishBotChannelStateReader channelStates,
+    ISevenTvEmoteSetListService emoteSetLists,
     WishOptions wishOptions,
     ISevenTvEditorService editorService,
     IModRoleCache roleCache,
@@ -58,7 +61,7 @@ public sealed class WishBotService(
     }
 
     public async Task<WishBotChannelDto?> GetChannelAsync(
-        string channelName, WishBotCaller caller, CancellationToken cancellationToken = default)
+        string channelName, WishBotCaller caller, bool includeOwner = false, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(channelName);
         ArgumentNullException.ThrowIfNull(caller);
@@ -73,6 +76,10 @@ public sealed class WishBotService(
         var account = await availability.GetStateAsync(cancellationToken);
         var listed = _pilotList.Covers(channel.TwitchChannelId);
         var stored = row is null ? WishService.EffectiveSettings.Defaults : WishService.ToSettings(row);
+        var mode = await channelStates.ReadAsync(row, channel.TwitchChannelId, cancellationToken);
+        var (ownerLookup, ownerId) = includeOwner
+            ? await LookUpOwnerAsync(channel.TwitchChannelId, cancellationToken)
+            : (WishBotOwnerLookup.Skipped, null);
 
         return new WishBotChannelDto(
             Available: account.IsAvailable,
@@ -87,7 +94,16 @@ public sealed class WishBotService(
             EditorCheckedAtUtc: row?.BotEditorCheckedAtUtc,
             ActivatedByLogin: row?.BotModeActivatedByLogin,
             ActivatedAtUtc: row?.BotModeActivatedAtUtc,
-            BotSevenTvUserId: account.BotSevenTvUserId);
+            BotSevenTvUserId: account.BotSevenTvUserId,
+            Mode: mode switch
+            {
+                WishBotChannelMode.Bot => "bot",
+                WishBotChannelMode.Fallback => "fallback",
+                _ => "manual",
+            },
+            TwitchChannelId: channel.TwitchChannelId,
+            OwnerSevenTvUserId: ownerId,
+            OwnerLookup: ownerLookup);
     }
 
     public async Task<WishBotActivationCheck> CheckActivationAccessAsync(
@@ -131,87 +147,22 @@ public sealed class WishBotService(
         return new WishBotActivationCheck(access, channelTwitchId);
     }
 
-    public async Task<WishCommandResult> ActivateAsync(
-        string channelName, AuditActor actor, string? checkedTwitchChannelId = null, CancellationToken cancellationToken = default)
+    public Task<WishCommandResult> ActivateAsync(
+        string channelName, AuditActor actor, string? checkedTwitchChannelId = null, CancellationToken cancellationToken = default) =>
+        ActivateCoreAsync(channelName, actor, checkedTwitchChannelId, expected: null, cancellationToken);
+
+    public Task<WishCommandResult> ActivateGuardedAsync(
+        string channelName,
+        AuditActor actor,
+        string expectedBotSevenTvUserId,
+        string expectedTwitchChannelId,
+        string? checkedTwitchChannelId = null,
+        CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(channelName);
-        ArgumentNullException.ThrowIfNull(actor);
-
-        var channel = await FindChannelAsync(channelName, cancellationToken);
-        if (channel is null)
-        {
-            return WishCommandResult.Of(WishOutcome.ChannelNotFound);
-        }
-
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var locked = await LockChannelAsync(channel.Id, cancellationToken);
-        if (locked is null)
-        {
-            return WishCommandResult.Of(WishOutcome.ChannelNotFound);
-        }
-
-        // E24 bound to the channel the filter checked: the name is resolved once more here, and a rename and a rejoin may
-        // have moved it to another channel since. That channel's editors were never asked. The empty string (the filter
-        // found no channel) matches no row, also not one without a Twitch id that a join created meanwhile (plan 2.9).
-        if (checkedTwitchChannelId is not null
-            && (checkedTwitchChannelId.Length == 0
-                || !string.Equals(locked.TwitchChannelId, checkedTwitchChannelId, StringComparison.Ordinal)))
-        {
-            return WishCommandResult.Of(WishOutcome.ChannelNotFound);
-        }
-
-        // The account behind the channel lock: the consent binds the id this read saw (2.5b, S6-2). Available means
-        // valid, so the id is set; a row without one counts as unavailable all the same.
-        var account = await availability.GetStateAsync(cancellationToken);
-        if (!account.IsAvailable || account.BotSevenTvUserId is not { } botId)
-        {
-            return WishCommandResult.Of(WishOutcome.BotUnavailable);
-        }
-
-        var row = await db.ChannelWishSettings.FirstOrDefaultAsync(s => s.ChannelId == channel.Id, cancellationToken);
-        if (row is { BotModeEnabled: true })
-        {
-            db.ChangeTracker.Clear();
-            return WishCommandResult.Of(WishOutcome.BotAlreadyActive);
-        }
-
-        if (row is null)
-        {
-            row = new ChannelWishSettings { ChannelId = channel.Id };
-            db.ChannelWishSettings.Add(row);
-        }
-
-        var now = Now();
-        if (row.BotInvitationAttemptAtUtc is { } attemptedAt
-            && !string.Equals(row.BotConsentSevenTvUserId, botId, StringComparison.Ordinal))
-        {
-            // Revision 6d (K6d-4), 6e (K6e-2): an open acceptance for an earlier bot account is given up, the request
-            // binds the current one. The earlier id goes into the audit before it is overwritten.
-            db.AddAuditEntry(
-                actor,
-                AuditActions.WishBotInvitationAbandoned,
-                channelName: locked.ChannelName,
-                details: new { attemptedAtUtc = attemptedAt, abandonedBotSevenTvUserId = row.BotConsentSevenTvUserId });
-            row.BotInvitationAttemptAtUtc = null;
-            row.BotInvitationRetryAtUtc = null;
-            Request(row, actor, botId, now);
-        }
-        else if (!(row.BotActivationRequestedAtUtc is { } requestedAt
-                   && now - requestedAt < ActivationRequestReuseWindow
-                   && string.Equals(row.BotConsentSevenTvUserId, botId, StringComparison.Ordinal)))
-        {
-            // No lying request, an old one, or one bound to another account: a new request. With an open attempt for the
-            // same account the binding is that id again.
-            Request(row, actor, botId, now);
-        }
-
-        row.BotActivationError = null;
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-
-        await changedPublisher.PublishAsync(locked.ChannelName, cancellationToken);
-        await nudge.NudgeAsync(cancellationToken);
-        return WishCommandResult.Of(WishOutcome.Success);
+        ArgumentNullException.ThrowIfNull(expectedBotSevenTvUserId);
+        ArgumentNullException.ThrowIfNull(expectedTwitchChannelId);
+        return ActivateCoreAsync(
+            channelName, actor, checkedTwitchChannelId, new ExpectedIdentities(expectedBotSevenTvUserId, expectedTwitchChannelId), cancellationToken);
     }
 
     public async Task<WishCommandResult> DeactivateAsync(
@@ -254,6 +205,83 @@ public sealed class WishBotService(
             return WishCommandResult.Of(WishOutcome.Success);
         }
 
+        return await FinishDeactivationAsync(channel.Id, locked, row, actor, transaction, cancellationToken);
+    }
+
+    public async Task<WishCommandResult> WithdrawRequestAsync(
+        string channelName, AuditActor actor, DateTime requestedAtUtc, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(channelName);
+        ArgumentNullException.ThrowIfNull(actor);
+
+        var channel = await FindChannelAsync(channelName, cancellationToken);
+        if (channel is null)
+        {
+            return WishCommandResult.Of(WishOutcome.ChannelNotFound);
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var locked = await LockChannelAsync(channel.Id, cancellationToken);
+        if (locked is null)
+        {
+            return WishCommandResult.Of(WishOutcome.ChannelNotFound);
+        }
+
+        var row = await db.ChannelWishSettings.FirstOrDefaultAsync(s => s.ChannelId == channel.Id, cancellationToken);
+        if (row is null)
+        {
+            return WishCommandResult.Of(WishOutcome.Success);
+        }
+
+        // First check behind the lock, whatever the effective mode and whoever calls: this route never touches an active row.
+        if (row.BotModeEnabled)
+        {
+            db.ChangeTracker.Clear();
+            return WishCommandResult.Of(WishOutcome.BotAlreadyActive);
+        }
+
+        if (row.BotActivationRequestedAtUtc is not { } stored)
+        {
+            db.ChangeTracker.Clear();
+            return WishCommandResult.Of(WishOutcome.Success);
+        }
+
+        if (!WishService.SameInstant(stored, requestedAtUtc))
+        {
+            db.ChangeTracker.Clear();
+            return WishCommandResult.Of(WishOutcome.StateConflict);
+        }
+
+        return await FinishDeactivationAsync(channel.Id, locked, row, actor, transaction, cancellationToken);
+    }
+
+    public async Task<bool> IsModeAvailableAsync(string channelName, bool callerIsAdminById, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(channelName);
+
+        if (!callerIsAdminById)
+        {
+            var channel = await FindChannelAsync(channelName, cancellationToken);
+            if (channel is null || !_pilotList.Covers(channel.TwitchChannelId))
+            {
+                return false;
+            }
+        }
+
+        return (await availability.GetStateAsync(cancellationToken)).IsAvailable;
+    }
+
+    // The part of "switch off" both routes share: the request is cleared, an activation is switched off and every bot
+    // ownership ends, the audit entry and the event follow. Called behind the channel lock with the row loaded.
+    private async Task<WishCommandResult> FinishDeactivationAsync(
+        string channelId,
+        LockedChannel locked,
+        ChannelWishSettings row,
+        AuditActor actor,
+        IDbContextTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        var wasEnabled = row.BotModeEnabled;
         var now = Now();
         var attemptOpen = row.BotInvitationAttemptAtUtc is not null;
         row.BotModeEnabled = false;
@@ -278,7 +306,7 @@ public sealed class WishBotService(
 
         if (wasEnabled)
         {
-            await EndOwnershipAsync(channel.Id, now, cancellationToken);
+            await EndOwnershipAsync(channelId, now, cancellationToken);
         }
 
         var details = new Dictionary<string, object>(StringComparer.Ordinal);
@@ -298,22 +326,6 @@ public sealed class WishBotService(
 
         await changedPublisher.PublishAsync(locked.ChannelName, cancellationToken);
         return WishCommandResult.Of(WishOutcome.Success);
-    }
-
-    public async Task<bool> IsModeAvailableAsync(string channelName, bool callerIsAdminById, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(channelName);
-
-        if (!callerIsAdminById)
-        {
-            var channel = await FindChannelAsync(channelName, cancellationToken);
-            if (channel is null || !_pilotList.Covers(channel.TwitchChannelId))
-            {
-                return false;
-            }
-        }
-
-        return (await availability.GetStateAsync(cancellationToken)).IsAvailable;
     }
 
     // Every ownership of the bot in the channel ends (2.9): the wishes it owns, queued removals (also on presented), the
@@ -379,12 +391,131 @@ public sealed class WishBotService(
         return cached?.TwitchChannelIds.Contains(channelTwitchId);
     }
 
+    private async Task<WishCommandResult> ActivateCoreAsync(
+        string channelName,
+        AuditActor actor,
+        string? checkedTwitchChannelId,
+        ExpectedIdentities? expected,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(channelName);
+        ArgumentNullException.ThrowIfNull(actor);
+
+        var channel = await FindChannelAsync(channelName, cancellationToken);
+        if (channel is null)
+        {
+            return WishCommandResult.Of(WishOutcome.ChannelNotFound);
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var locked = await LockChannelAsync(channel.Id, cancellationToken);
+        if (locked is null)
+        {
+            return WishCommandResult.Of(WishOutcome.ChannelNotFound);
+        }
+
+        // E24 bound to the channel the filter checked: the name is resolved once more here, and a rename and a rejoin may
+        // have moved it to another channel since. That channel's editors were never asked. The empty string (the filter
+        // found no channel) matches no row, also not one without a Twitch id that a join created meanwhile (plan 2.9).
+        if (checkedTwitchChannelId is not null
+            && (checkedTwitchChannelId.Length == 0
+                || !string.Equals(locked.TwitchChannelId, checkedTwitchChannelId, StringComparison.Ordinal)))
+        {
+            return WishCommandResult.Of(WishOutcome.ChannelNotFound);
+        }
+
+        // The guarded route (plan 488 2.1 (b)): the Twitch id the browser resolved the owner for must be the id of the row
+        // locked here, else the owner id it read belongs to another channel.
+        if (expected is not null && !string.Equals(locked.TwitchChannelId, expected.TwitchChannelId, StringComparison.Ordinal))
+        {
+            return WishCommandResult.Of(WishOutcome.ChannelNotFound);
+        }
+
+        // The account behind the channel lock: the consent binds the id this read saw (2.5b, S6-2). Available means
+        // valid, so the id is set; a row without one counts as unavailable all the same.
+        var account = await availability.GetStateAsync(cancellationToken);
+        if (!account.IsAvailable || account.BotSevenTvUserId is not { } botId)
+        {
+            return WishCommandResult.Of(WishOutcome.BotUnavailable);
+        }
+
+        // A different account than the one the browser invited is never answered as a success, so this comes before
+        // "already active": nothing written, no event, no nudge.
+        if (expected is not null && !string.Equals(botId, expected.BotSevenTvUserId, StringComparison.Ordinal))
+        {
+            return WishCommandResult.Of(WishOutcome.BotAccountChanged);
+        }
+
+        var row = await db.ChannelWishSettings.FirstOrDefaultAsync(s => s.ChannelId == channel.Id, cancellationToken);
+        if (row is { BotModeEnabled: true })
+        {
+            db.ChangeTracker.Clear();
+            return WishCommandResult.Of(WishOutcome.BotAlreadyActive);
+        }
+
+        if (row is null)
+        {
+            row = new ChannelWishSettings { ChannelId = channel.Id };
+            db.ChannelWishSettings.Add(row);
+        }
+
+        var now = Now();
+        if (row.BotInvitationAttemptAtUtc is { } attemptedAt
+            && !string.Equals(row.BotConsentSevenTvUserId, botId, StringComparison.Ordinal))
+        {
+            // Revision 6d (K6d-4), 6e (K6e-2): an open acceptance for an earlier bot account is given up, the request
+            // binds the current one. The earlier id goes into the audit before it is overwritten.
+            db.AddAuditEntry(
+                actor,
+                AuditActions.WishBotInvitationAbandoned,
+                channelName: locked.ChannelName,
+                details: new { attemptedAtUtc = attemptedAt, abandonedBotSevenTvUserId = row.BotConsentSevenTvUserId });
+            row.BotInvitationAttemptAtUtc = null;
+            row.BotInvitationRetryAtUtc = null;
+            Request(row, actor, botId, now);
+        }
+        else if (!(row.BotActivationRequestedAtUtc is { } requestedAt
+                   && now - requestedAt < ActivationRequestReuseWindow
+                   && string.Equals(row.BotConsentSevenTvUserId, botId, StringComparison.Ordinal)))
+        {
+            // No lying request, an old one, or one bound to another account: a new request. With an open attempt for the
+            // same account the binding is that id again.
+            Request(row, actor, botId, now);
+        }
+
+        row.BotActivationError = null;
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await changedPublisher.PublishAsync(locked.ChannelName, cancellationToken);
+        await nudge.NudgeAsync(cancellationToken);
+        return new WishCommandResult(WishOutcome.Success, ActivationRequestedAtUtc: row.BotActivationRequestedAtUtc);
+    }
+
     private static void Request(ChannelWishSettings row, AuditActor actor, string botId, DateTime now)
     {
         row.BotActivationRequestedAtUtc = now;
         row.BotActivationRequestedByTwitchUserId = actor.TwitchUserId;
         row.BotActivationRequestedByLogin = actor.Login;
         row.BotConsentSevenTvUserId = botId;
+    }
+
+    // The channel's 7TV owner by Twitch id (cached 60 s, breaker and budget of the list service). Never guesses: an answer
+    // without the account id is unavailable, not none.
+    private async Task<(string Lookup, string? OwnerId)> LookUpOwnerAsync(string? twitchChannelId, CancellationToken cancellationToken)
+    {
+        if (twitchChannelId is null)
+        {
+            return (WishBotOwnerLookup.None, null);
+        }
+
+        var result = await emoteSetLists.ListByTwitchIdAsync(twitchChannelId, cancellationToken);
+        return result.Status switch
+        {
+            EmoteSetListStatus.Ok when result.List?.SevenTvUserId is { Length: > 0 } id => (WishBotOwnerLookup.Ok, id),
+            EmoteSetListStatus.NoSevenTvAccount => (WishBotOwnerLookup.None, null),
+            _ => (WishBotOwnerLookup.Unavailable, null),
+        };
     }
 
     private async Task<ChannelRef?> FindChannelAsync(string channelName, CancellationToken cancellationToken)
@@ -410,7 +541,17 @@ public sealed class WishBotService(
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    private DateTime Now() => timeProvider.GetUtcNow().UtcDateTime;
+    // Postgres keeps microseconds: the request stamp is trimmed before it is written, so the 202, the read and the
+    // worker's copy into ActivatedAtUtc are the same instant as a string (plan 488 2.1 (b)). A private copy on purpose:
+    // the existing helpers differ (WishService and WishCaptureService convert Local to UTC, WishBotPass.Invitations
+    // uses SpecifyKind), so one shared helper would change the behaviour of one of them.
+    private DateTime Now()
+    {
+        var utc = DateTime.SpecifyKind(timeProvider.GetUtcNow().UtcDateTime, DateTimeKind.Utc);
+        return new DateTime(utc.Ticks - (utc.Ticks % 10), DateTimeKind.Utc);
+    }
+
+    private sealed record ExpectedIdentities(string BotSevenTvUserId, string TwitchChannelId);
 
     private sealed record ChannelRef(string Id, string? TwitchChannelId);
 

@@ -50,7 +50,12 @@ import { WishEmotePreviewService } from '../../core/wishes/wish-emote-preview.se
 import { wishRemovalBlockKey } from '../../core/wishes/wish-removal';
 import { WishRemovalTracker } from '../../core/wishes/wish-removal-tracker';
 import { wishErrorKey } from '../../core/wishes/wish-error';
-import type { Wish, WishListView } from '../../core/wishes/wish.model';
+import {
+  WISH_BOT_SUSPENDED_REASONS,
+  type Wish,
+  type WishListView,
+} from '../../core/wishes/wish.model';
+import { createWishBotStateReader } from '../../core/wishes/wish-bot-state-reader';
 import { WishService } from '../../core/wishes/wish.service';
 import { WishSummaryService } from '../../core/wishes/wish-summary.service';
 import {
@@ -104,6 +109,7 @@ const CLOCK_TICK_MS = 60_000;
  * `approve` open a dialog instead of sending a command (T6, T7, K6); `add7tv` starts the wish add (T8),
  * `remove` the removal (T9). `reject` and `unlink` (K6) are confirmed commands; none of the K6 actions
  * writes to 7TV. `delete` (K7a) is confirmed too and removes an ended wish for good, nothing in 7TV.
+ * `recheck` and `botRemove` (K5) are commands to the Api for the bot; `botRemove` is confirmed.
  */
 const OFFERED_ACTIONS: ReadonlySet<WishAction> = new Set<WishAction>([
   'add7tv',
@@ -119,6 +125,8 @@ const OFFERED_ACTIONS: ReadonlySet<WishAction> = new Set<WishAction>([
   'reject',
   'unlink',
   'delete',
+  'recheck',
+  'botRemove',
 ]);
 
 /** An approve the server booked as an extension of the running wish, said once at the page top. */
@@ -395,6 +403,17 @@ type PinnedState =
         </p>
       }
 
+      <!-- One hint per page, not per card (plan 2.8): the channel is in the bot's fallback. A failed read
+           shows neither this nor an error. -->
+      @if (fallbackReasonKey(); as reasonKey) {
+        <app-notice-banner variant="warning">
+          {{ reasonKey | transloco }} {{ 'wishes.bot.fallback.hint' | transloco }}
+        </app-notice-banner>
+      }
+      @if (botReader.versionMismatch()) {
+        <app-notice-banner variant="info">{{ 'wishes.bot.reload' | transloco }}</app-notice-banner>
+      }
+
       @if (pinnedView(); as pinned) {
         <section class="flex flex-col gap-3" aria-labelledby="wishes-pinned-title">
           <h2 id="wishes-pinned-title" class="text-lg font-semibold">
@@ -615,7 +634,7 @@ type PinnedState =
         <app-wish-row
           [wish]="wish"
           [now]="now()"
-          [offered]="offered"
+          [offered]="offeredNow()"
           [coarse]="isCoarse()"
           [sevenTvLocked]="sevenTvLocked()"
           [lockDescriptionId]="lockDescriptionId()"
@@ -675,6 +694,13 @@ export class ChannelWishesPage {
   protected readonly isCoarse = inject(PointerModeService).isCoarse;
 
   protected readonly offered = OFFERED_ACTIONS;
+
+  /** While the bot state is unreadable (version mismatch) neither bot action is offered (plan 2.12, 6). */
+  protected readonly offeredNow = computed<ReadonlySet<WishAction>>(() =>
+    this.botReader.versionMismatch()
+      ? new Set([...OFFERED_ACTIONS].filter((a) => a !== 'recheck' && a !== 'botRemove'))
+      : OFFERED_ACTIONS,
+  );
   protected readonly lockId = WISH_RUN_LOCK_ID;
 
   private readonly channel = computed(() => normalizeChannelName(this.channelName()));
@@ -689,6 +715,25 @@ export class ChannelWishesPage {
     () => Date.now(),
     () => this.visible(),
   );
+
+  /** The channel's bot state, only for the fallback hint and for noticing a mode change (plan 2.7). */
+  protected readonly botReader = createWishBotStateReader({
+    read: (channel) => this.wishService.getBot(channel),
+    // A switch-off raises no `wish.changed`: lists and header count follow the mode like after one.
+    onModeChange: () => this.reloadAfterChange(),
+  });
+
+  protected readonly fallbackReasonKey = computed(() => {
+    const state = this.botReader.state();
+    if (state?.mode !== 'fallback') {
+      return null;
+    }
+    const reason = state.suspendedReason;
+    if (reason === null) {
+      return 'wishes.bot.suspended.none';
+    }
+    return `wishes.bot.suspended.${(WISH_BOT_SUSPENDED_REASONS as readonly string[]).includes(reason) ? reason : 'other'}`;
+  });
 
   private readonly open = createSection('open');
   private readonly running = createSection('running');
@@ -954,10 +999,20 @@ export class ChannelWishesPage {
         this.usageStore.tick();
       });
 
+    effect(() => {
+      const channel = this.channel();
+      if (channel) {
+        this.botReader.watch(channel);
+      }
+    });
+
     liveReload(this.liveUrl, {
       accept: [LIVE_EVENT_TYPES.wishChanged, LIVE_EVENT_TYPES.channelSynced],
       debounceMs: CHANNEL_RELOAD_DEBOUNCE_MS,
-    }).subscribe(() => this.reloadAfterChange());
+    }).subscribe(() => {
+      this.botReader.refresh();
+      this.reloadAfterChange();
+    });
 
     // A set switch in 7TV reaches the stored active set with a sync: the dock's set follows it.
     liveReload(this.liveUrl, {
@@ -970,6 +1025,7 @@ export class ChannelWishesPage {
     // have swallowed a `wish.changed`, so the header count asks again; a visible window it does not
     // need to, the count asks by itself then.
     liveReopened(this.liveUrl).subscribe(() => {
+      this.botReader.refresh();
       this.reloadAfterGap();
       this.wishSummary.refresh();
     });
@@ -1009,7 +1065,7 @@ export class ChannelWishesPage {
   }
 
   protected onAction(sectionId: SectionId, wish: Wish, action: WishAction): void {
-    if (!this.offered.has(action) || this.pendingIds().has(wish.id)) {
+    if (!this.offeredNow().has(action) || this.pendingIds().has(wish.id)) {
       return;
     }
     if (action === 'adopt') {
@@ -1052,7 +1108,8 @@ export class ChannelWishesPage {
       message: this.transloco.translate(`wishes.confirm.${action}`, { name }),
       confirmLabel: this.transloco.translate(`wishes.actions.${action}`),
     }).closed.subscribe((confirmed) => {
-      if (confirmed) {
+      // A confirmation opened before a version mismatch must not send a stale bot command.
+      if (confirmed && this.offeredNow().has(action)) {
         this.runAction(sectionId, wish, action);
       }
     });
@@ -1835,7 +1892,11 @@ export class ChannelWishesPage {
         actionError.set(wishErrorKey(error, 'action'));
         // The row showed a state the server no longer has: show the current one.
         const code = apiErrorCode(error);
-        if (code === 'wish_state_conflict' || code === 'wish_not_found') {
+        if (
+          code === 'wish_state_conflict' ||
+          code === 'wish_not_found' ||
+          code === 'wish_not_bot_owned'
+        ) {
           this.reloadAfterChange();
         }
       },
@@ -1856,6 +1917,10 @@ export class ChannelWishesPage {
         return this.wishService.reject(channel, id);
       case 'unlink':
         return this.wishService.unlink(channel, id);
+      case 'recheck':
+        return this.wishService.recheck(channel, id);
+      case 'botRemove':
+        return this.wishService.requestBotRemoval(channel, id);
       default:
         // Unreachable: onAction lets through only what OFFERED_ACTIONS names.
         throw new Error(`Wish action ${action} is not offered on this page.`);

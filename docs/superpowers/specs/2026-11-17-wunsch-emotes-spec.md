@@ -2191,7 +2191,7 @@ Gruppe):
 Keine Route gibt das Token oder das Siegel zurück. Audit: `botAccount.tokenSet`,
 `botAccount.tokenDelete`, `botAccount.killSwitch` (Details nur `expiresAtUtc` bzw. `enabled`).
 
-**Kanal-Api** (Gruppe aus K1): `GET /api/channels/{c}/wishes/bot` (`{ available, listed, enabled,
+**Kanal-Api** (Gruppe aus K1; K5 ergänzt Felder und zwei Routen, s. Nachtrag 2026-11-29 im Abschnitt „K5: Bot-Frontend“): `GET /api/channels/{c}/wishes/bot` (`{ available, listed, enabled,
 activationPending, activationRequestedAtUtc, activationError, canActivate, canDeactivate,
 suspendedReason, editorCheckedAtUtc, activatedByLogin, activatedAtUtc, botSevenTvUserId }`;
 `activationPending` ist wahr zwischen `activate` und der Bestätigung des Workers,
@@ -2618,7 +2618,7 @@ und die Bot-Zustände auf den Karten gehören dazu.
 ## Umfang
 
 Aktivierungsdialog, Editor-Mutation im Browser, Abschalten, Darstellung der Bot-Gründe und der
-Aktion „Bot entfernen lassen“. Kein Backend außer dem, was K4 liefert.
+Aktion „Bot entfernen lassen“. ~~Kein Backend außer dem, was K4 liefert.~~ Aufgehoben, s. Nachtrag 2026-11-29 am Ende dieses Abschnitts.
 
 ## Implementation Details
 
@@ -2721,6 +2721,34 @@ Aktion „Bot entfernen lassen“. Kein Backend außer dem, was K4 liefert.
 K3, K4, Probe AK97.
 
 ---
+
+## Nachtrag 2026-11-29 (K5 umgesetzt, Plan-488)
+
+Verbindlich ist `docs/plans/Plan-488-Wunsch-Emotes-Bot-Frontend.md`; hier steht, was sich gegenüber dem Text oben geändert hat.
+
+- **Backend, migrationsfrei:** „Kein Backend außer dem, was K4 liefert“ gilt nicht mehr. `GET …/wishes/bot` trägt zusätzlich
+  `mode`, `twitchChannelId`, `ownerSevenTvUserId` und `ownerLookup` (der Inhaber nur mit `includeOwner=true`).
+  Neu sind die geschützte Route `POST …/wishes/bot/activation` (Körper mit erwarteter Bot-ID und erwarteter Twitch-Kanal-ID,
+  gleicher Aktivierungsfilter wie `activate`) und `DELETE …/wishes/bot/request`, das nur eine noch offene Anfrage zurückzieht.
+  Neuer Fehlercode `wish_bot_account_changed`. Die K4-Routen `activate` und `DELETE …/wishes/bot` bleiben unverändert.
+- **AK99, Nachtrag:** Die Aktivierungsanfrage geht nach einer Editor-Mutation, deren Erfolg 7TV bestätigt hat, **oder ohne
+  Mutation**, wenn ein frisches Lesen (nach dem Bestätigen der Zustimmung) für das Paar aus Inhaber und Bot einen nutzbaren
+  Editor oder eine Einladung mit `emoteSet.manage` zeigt. Nach einer gescheiterten oder ungeklärten Mutation geht nichts
+  mehr von selbst an die Api; erst ein Klick auf „Jetzt prüfen“ nach einem Lesen mit nutzbarem Zustand sendet. Je Zustimmung
+  höchstens eine Aktivierungsanfrage.
+- **Kein automatisches Wiederholen** der Editor-Mutation nach einem 429; der Durchgang endet, neu beginnen mit neuer Zustimmung.
+- **Zustimmungstexte umformuliert:** Trägt der Verwalter den Bot in 7TV aus, **beendet das den Bot-Modus nicht**; der Kanal
+  fällt ab dem nächsten Versuch des Bots auf den manuellen Weg zurück. Mods dürfen Wünsche „freigeben und ihre Laufzeit
+  setzen“. Abschalten wird „hier“ benannt (Abschnitt im Settings-Tab).
+- **Probe (AK97/AK108)** ist gelaufen und hat ein Schema geliefert (Sonden-Notiz `docs/nachtlaeufe/probe-488-ak97-2026-11-29.md`,
+  DECISIONS 2026-11-29): „Probe vor Baubeginn“ ist damit erledigt, der Rückfallweg „nur Jetzt prüfen“ entfällt als Normalweg
+  und lebt als Prüfweg an einem gelesenen, nutzbaren Zustand weiter.
+- **Abweichungen A1 bis A14** zwischen Spec und Bestand (Plan 0.2): A1 Karte heißt `wish-row.ts`; A2 `mode` fehlte am Read;
+  A3 Inhaber-ID fehlte; A4 der Worker wartet länger als 60 s, „noch nicht bestätigt“ ist ein normaler Ausgang; A5 i18n-Fehler-
+  und Audit-Schlüssel hat K4 geliefert; A6 die DECISIONS-Einträge zur Probe existieren; A7 weitere 409 an „Bot entfernen
+  lassen“; A8 „Erneut prüfen“ liest nur; A9 `recheck` bekommt eine Karte; A10 Prüfweg nur nach gelesenem Zustand; A11 Backend
+  aufgehoben; A12 Abschalten und Zurückziehen sind getrennte Routen; A13 geschützte Aktivierungsroute statt `activate`;
+  A14 Token-Eingabe als Schritt im Aktivierungsdialog statt eines zweiten Dialogs.
 
 # K7 (Nachtrag 2026-11-21): Löschen beendeter Wünsche (K7a) und Erneut auf Zeit (K7b, zurückgestellt)
 

@@ -4,6 +4,7 @@ import type { Wish } from './wish.model';
 import {
   approveExtendsRunning,
   approveMayExtendRunning,
+  botRemovalQueued,
   canRemove,
   canUnlink,
   endedDate,
@@ -320,6 +321,8 @@ describe('wishActions (the action table, AK35)', () => {
       'reject',
       'unlink',
       'delete',
+      'recheck',
+      'botRemove',
     ];
     expect(all.filter(isSevenTvAction)).toEqual(['add7tv', 'remove']);
   });
@@ -339,8 +342,78 @@ describe('wishActions (the action table, AK35)', () => {
       'reject',
       'unlink',
       'delete',
+      'recheck',
+      'botRemove',
     ];
-    expect(all.filter(isConfirmedAction)).toEqual(['close', 'keep', 'reject', 'unlink', 'delete']);
+    expect(all.filter(isConfirmedAction)).toEqual([
+      'close',
+      'keep',
+      'reject',
+      'unlink',
+      'delete',
+      'botRemove',
+    ]);
+  });
+});
+
+describe('the bot actions of a presented wish (plan 2.8, AK105)', () => {
+  const botRemovable: Partial<WishRuleInput> = {
+    status: 'presented',
+    statusReason: 'protected',
+    botOwned: true,
+    removalQueuedAtUtc: null,
+  };
+
+  it('offers botRemove before remove, in the destroying group, for each of the three reasons', () => {
+    for (const reason of ['protected', 'coverage_gap', 'bot_unavailable']) {
+      expect(wishActions(rule({ ...botRemovable, statusReason: reason })), reason).toEqual([
+        'extend',
+        'keep',
+        'botRemove',
+        'remove',
+      ]);
+    }
+  });
+
+  it.each<[string, Partial<WishRuleInput>]>([
+    ['not presented', { status: 'active' }],
+    ['not bot-owned', { botOwned: false }],
+    ['bot ownership unknown', { botOwned: undefined }],
+    ['another reason', { statusReason: 'expired' }],
+    ['no reason', { statusReason: null }],
+    ['removal already queued', { removalQueuedAtUtc: '2026-11-18T11:00:00Z' }],
+  ])('withholds botRemove when %s', (_name, violation) => {
+    expect(wishActions(rule({ ...botRemovable, ...violation }))).not.toContain('botRemove');
+  });
+
+  it('offers botRemove whatever the mode is, so the page can say the bot is unavailable', () => {
+    for (const mode of ['bot', 'manual']) {
+      expect(wishActions(rule({ ...botRemovable, mode }))).toContain('botRemove');
+    }
+  });
+
+  it('puts the discarded order back: an emptied stamp offers botRemove again', () => {
+    const queued = rule({ ...botRemovable, removalQueuedAtUtc: '2026-11-18T11:00:00Z' });
+    expect(wishActions(queued)).not.toContain('botRemove');
+    expect(wishActions({ ...queued, removalQueuedAtUtc: null })).toContain('botRemove');
+  });
+
+  it('offers recheck only for the reason unconfirmed and in bot mode, before adopt', () => {
+    const unconfirmed = rule({ status: 'presented', statusReason: 'unconfirmed', mode: 'bot' });
+    expect(wishActions(unconfirmed)).toEqual(['extend', 'keep', 'recheck', 'adopt', 'remove']);
+    expect(wishActions({ ...unconfirmed, mode: 'manual' })).not.toContain('recheck');
+    expect(wishActions({ ...unconfirmed, statusReason: 'already_in_set' })).not.toContain(
+      'recheck',
+    );
+    expect(wishActions({ ...unconfirmed, status: 'failed' })).not.toContain('recheck');
+  });
+
+  it('names an ordered removal only while the wish is presented or active', () => {
+    const stamp = '2026-11-18T11:00:00Z';
+    expect(botRemovalQueued({ status: 'presented', removalQueuedAtUtc: stamp })).toBe(true);
+    expect(botRemovalQueued({ status: 'active', removalQueuedAtUtc: stamp })).toBe(true);
+    expect(botRemovalQueued({ status: 'removed', removalQueuedAtUtc: stamp })).toBe(false);
+    expect(botRemovalQueued({ status: 'presented', removalQueuedAtUtc: null })).toBe(false);
   });
 });
 

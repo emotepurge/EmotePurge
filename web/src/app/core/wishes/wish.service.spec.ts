@@ -287,6 +287,78 @@ describe('WishService', () => {
     expect(count).toBe(4);
   });
 
+  describe('bot routes', () => {
+    it('reads the bot state without the owner lookup unless asked', () => {
+      service.getBot('handofblood').subscribe();
+      const plain = httpMock.expectOne(`${BASE}/bot`);
+      expect(plain.request.method).toBe('GET');
+      expect(plain.request.params.keys()).toEqual([]);
+      plain.flush({});
+
+      service.getBot('handofblood', { includeOwner: true }).subscribe();
+      const withOwner = httpMock.expectOne((r) => r.url === `${BASE}/bot`);
+      expect(withOwner.request.params.get('includeOwner')).toBe('true');
+      withOwner.flush({});
+    });
+
+    it('posts the guarded activation with both expected identities, never to the K4 route', () => {
+      let got: unknown;
+      service
+        .requestBotActivation('handofblood', {
+          expectedBotSevenTvUserId: 'bot-1',
+          expectedTwitchChannelId: '4711',
+        })
+        .subscribe((r) => (got = r));
+
+      const req = httpMock.expectOne(`${BASE}/bot/activation`);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({
+        expectedBotSevenTvUserId: 'bot-1',
+        expectedTwitchChannelId: '4711',
+      });
+      req.flush({
+        activationPending: true,
+        activationRequestedAtUtc: '2026-11-29T10:00:00.123456Z',
+      });
+      expect(got).toEqual({
+        activationPending: true,
+        activationRequestedAtUtc: '2026-11-29T10:00:00.123456Z',
+      });
+      httpMock.expectNone(`${BASE}/bot/activate`);
+    });
+
+    it('withdraws a request with the stamp character for character, on its own route', () => {
+      const stamp = '2026-11-29T10:00:00.123456Z';
+      service.withdrawBotRequest('handofblood', stamp).subscribe();
+
+      const req = httpMock.expectOne((r) => r.url === `${BASE}/bot/request`);
+      expect(req.request.method).toBe('DELETE');
+      expect(req.request.params.get('requestedAtUtc')).toBe(stamp);
+      expect(req.request.urlWithParams).toContain('requestedAtUtc=2026-11-29T10:00:00.123456Z');
+      req.flush(null, { status: 204, statusText: 'No Content' });
+    });
+
+    it('switches the bot off with a bare DELETE on the bot route', () => {
+      service.deactivateBot('handofblood').subscribe();
+
+      const req = httpMock.expectOne(`${BASE}/bot`);
+      expect(req.request.method).toBe('DELETE');
+      expect(req.request.params.keys()).toEqual([]);
+      req.flush(null, { status: 204, statusText: 'No Content' });
+    });
+
+    it('queues a bot removal for one wish', () => {
+      let got: Wish | undefined;
+      service.requestBotRemoval('handofblood', 7).subscribe((w) => (got = w));
+
+      const req = httpMock.expectOne(`${BASE}/7/bot-remove`);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toBeNull();
+      req.flush(WISH, { status: 202, statusText: 'Accepted' });
+      expect(got).toEqual(WISH);
+    });
+  });
+
   it('does not swallow errors: the caller gets the HttpErrorResponse with its body', () => {
     let error: HttpErrorResponse | undefined;
     service.keep('handofblood', 7).subscribe({ error: (e: HttpErrorResponse) => (error = e) });
