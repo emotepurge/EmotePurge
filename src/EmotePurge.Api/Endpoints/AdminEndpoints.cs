@@ -609,6 +609,13 @@ public static class AdminEndpoints
         RateLimitPolicyDescriptor.FixedWindow(RateLimitPolicyNames.PublicHealth, options.PublicHealth, "remote-ip"),
         // #516: the channel-join check's own counter, anonymous like the one above.
         RateLimitPolicyDescriptor.FixedWindow(RateLimitPolicyNames.PublicChannelHealth, options.PublicChannelHealth, "remote-ip"),
+        // #487: the bot account alarm's own counter, anonymous like the two above.
+        RateLimitPolicyDescriptor.FixedWindow(RateLimitPolicyNames.PublicBotAccountHealth, options.PublicBotAccountHealth, "remote-ip"),
+        // #487, spec 18.5: one registered policy with two buckets, listed as two rows because each has its own budget and
+        // its own counter (the partitioner records the bucket's name). The reserved one has a single, constant partition.
+        RateLimitPolicyDescriptor.FixedWindow(RateLimitPolicyNames.BotAccountRenewer, options.BotAccountRenewer, "renewer-secret"),
+        RateLimitPolicyDescriptor.FixedWindow(
+            RateLimitPolicyNames.BotAccountRenewerUnauthenticated, options.BotAccountRenewerUnauthenticated, "remote-ip"),
         // Issue #247, split from PublicHealth (Codex Sol review, P2): unrelated legitimate callers
         // (browser visitors vs. two machines on a fixed cadence) must not be able to exhaust each
         // other's budget.

@@ -38,7 +38,9 @@ namespace EmotePurge.Infrastructure.BotAccount;
 /// is booked the session's <see cref="IBotAccountSession.TokenUsable"/> stays false, across passes. Every result is booked
 /// conditionally on the <c>CredentialVersion</c> of the token that was checked, so a late answer for token A never
 /// touches a token B set meanwhile; a 429 pause is booked on the <c>IdentityVersion</c> instead. Audit
-/// <c>botAccount.tokenState</c> only when the update hit, in the same commit.
+/// <c>botAccount.tokenState</c> only when the update hit, in the same commit. A verification that names another 7TV
+/// account than the one the row is bound to (a renewal swap keeps the account) books <c>invalid</c> with
+/// <c>identity_mismatch</c> instead of rebinding it.
 /// </para>
 /// <para>
 /// <b>Logs</b> name outcomes, versions, the epoch and the expiry. Never the token, the seal, a header or a 7TV body.
@@ -307,6 +309,11 @@ public sealed class BotAccountRunner(
             }
 
             opened = new OpenedToken(token, row.CredentialVersion, row.IdentityVersion);
+
+            // A new seal is used only after this runner verified it: a renewal swap books valid without the worker's own
+            // check, so an unclear first users.me (timeout, unavailable) keeps the token unusable instead of letting the
+            // wish part use it unverified. The row stays valid; nothing falls back.
+            reverifyRequested = true;
         }
 
         var due = BotAccountTokenUpkeepPolicy.IsVerificationDue(
@@ -316,11 +323,13 @@ public sealed class BotAccountRunner(
             return await CurrentAsync(cancellationToken);
         }
 
-        return await VerifyAsync(opened, cancellationToken) ? await CurrentAsync(cancellationToken) : null;
+        return await VerifyAsync(opened, row.BotSevenTvUserId, cancellationToken) ? await CurrentAsync(cancellationToken) : null;
     }
 
-    // False: the lock or the epoch was lost around the call.
-    private async Task<bool> VerifyAsync(OpenedToken token, CancellationToken cancellationToken)
+    // False: the lock or the epoch was lost around the call. boundBotId is the account the row is bound to while this
+    // token is current: null after a token set by hand (the verification binds it), the verified account after a renewal
+    // swap, which changes the token but never the account (plan 2.13, PR-1 review).
+    private async Task<bool> VerifyAsync(OpenedToken token, string? boundBotId, CancellationToken cancellationToken)
     {
         if (!await ProbeLockAsync(cancellationToken))
         {
@@ -338,6 +347,12 @@ public sealed class BotAccountRunner(
         var now = UtcNow();
         switch (result.Outcome)
         {
+            case SevenTvWriteOutcome.Ok when boundBotId is not null && !string.Equals(result.Value, boundBotId, StringComparison.Ordinal):
+                // users.me names another account than the one the row is bound to: the swap checked only the JWT's sub.
+                // The token is never used; invalid stays until an admin sets or deletes the token.
+                reverifyRequested = true;
+                return await BookStateAsync(token.CredentialVersion, BotAccountStatus.Invalid, BotAccountErrorCodes.IdentityMismatch, now, cancellationToken);
+
             case SevenTvWriteOutcome.Ok:
                 return await BookVerifiedAsync(token.CredentialVersion, result.Value!, now, cancellationToken);
 
@@ -380,6 +395,7 @@ public sealed class BotAccountRunner(
                      "LastErrorCode" = NULL
                  WHERE "Id" = {BotAccountCredential.SingletonId} AND "CredentialVersion" = {credentialVersion}
                    AND "Status" IN ({BotAccountStatus.Unverified}, {BotAccountStatus.Valid})
+                   AND ("BotSevenTvUserId" IS NULL OR "BotSevenTvUserId" = {botSevenTvUserId})
                  """,
                 cancellationToken),
             onHit: null,

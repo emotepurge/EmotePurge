@@ -506,5 +506,34 @@ export interface BotAccountState {
   lastErrorCode: string | null;
   killSwitch: boolean;
   pausedUntilUtc: string | null;
+  renewal: BotAccountRenewal;
+  /** Codes of the alarm lines that currently fire (`BotAccountAlertReasons` on the server). */
+  alertReasons: string[];
   wishes: BotAccountWishes;
+}
+
+/** Twitch session state the renewer reported last; null = never reported. */
+export type BotAccountSessionState = 'valid' | 'malformed' | 'lost';
+
+/**
+ * The renewal half of the bot-account read (`BotAccountRenewalStateDto`): codes and instants only,
+ * never a run id, the machine secret or its hash.
+ */
+export interface BotAccountRenewal {
+  /** All three switches are on: "renew now" and setting the machine secret are offered. */
+  available: boolean;
+  requestedAtUtc: string | null;
+  runStartedAtUtc: string | null;
+  /** `succeeded` or an error/receipt code of the last closed run. */
+  lastRunOutcome: string | null;
+  lastSucceededAtUtc: string | null;
+  lastErrorCode: string | null;
+  failureCount: number;
+  nextAttemptAtUtc: string | null;
+  sessionState: BotAccountSessionState | null;
+  sessionExpiresAtUtc: string | null;
+  renewerSeenAtUtc: string | null;
+  secretSetAtUtc: string | null;
+  verifiedCredentialVersion: number | null;
+  credentialVersion: number;
 }

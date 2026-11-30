@@ -168,4 +168,21 @@ export class AdminService {
   setBotAccountKillSwitch(enabled: boolean): Observable<void> {
     return this.http.put<void>('/api/admin/bot-account/kill-switch', { enabled });
   }
+
+  /** Asks the renewer for a run now. 404 `bot_account_disabled` unless all renewal switches are on. */
+  renewBotAccount(): Observable<void> {
+    return this.http.post<void>('/api/admin/bot-account/renew', null);
+  }
+
+  /** Sets the machine secret (43 base64url characters; only its hash is stored). 400
+   *  `bot_account_renewer_secret_malformed`, 404 `bot_account_disabled`. The caller must clear its
+   *  input whatever the outcome. */
+  setBotAccountRenewerSecret(secret: string): Observable<void> {
+    return this.http.put<void>('/api/admin/bot-account/renewer-secret', { secret });
+  }
+
+  /** Revokes the machine secret (idempotent, reachable with every switch off). */
+  deleteBotAccountRenewerSecret(): Observable<void> {
+    return this.http.delete<void>('/api/admin/bot-account/renewer-secret');
+  }
 }

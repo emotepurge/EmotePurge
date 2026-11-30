@@ -105,6 +105,8 @@ const SONAR_COVERAGE_EXCLUSIONS = [
   "web/e2e/**",
   "**/Migrations/**",
   "scripts/**",
+  "src/EmotePurge.BotAccountRenewer/Browser/**",
+  "src/EmotePurge.BotAccountRenewer/Program.cs",
 ];
 // Not part of sonar.exclusions/sonar.coverage.exclusions: the .NET scanner learns to treat these
 // xUnit projects as test code (not "new code") from `<IsTestProject>true</IsTestProject>` in

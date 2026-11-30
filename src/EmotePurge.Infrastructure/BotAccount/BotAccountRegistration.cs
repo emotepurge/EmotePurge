@@ -23,14 +23,26 @@ public static class BotAccountRegistration
     public static readonly TimeSpan WriteClientTimeout = TimeSpan.FromSeconds(10);
 
     /// <summary>
+    /// How long one pooled connection of the write client lives (PR-1 review, deferred to PR 3): the worker resolves the
+    /// client once for its loop-long scope, so the factory's handler rotation never reaches it, and without a limit a DNS
+    /// change at 7TV would never be picked up.
+    /// </summary>
+    public static readonly TimeSpan WriteClientPooledConnectionLifetime = TimeSpan.FromMinutes(5);
+
+    /// <summary>
     /// Api only. Registers <see cref="IBotAccountTokenSealer"/>: the real sealer while the bot account is enabled,
     /// otherwise one that always refuses (the token route answers 404 first). Never registers an opener. Also registers
     /// the admin writer <see cref="IBotAccountService"/>, the one consumer of the sealer, whatever the switch: its read,
-    /// token delete and kill switch stay reachable with the bot account off (plan #487 2.10).
+    /// token delete and kill switch stay reachable with the bot account off (plan #487 2.10). Likewise the renewal's API
+    /// half (plan 2.13): <see cref="IBotAccountRenewalService"/>, which swaps through the same sealer, and the in-process
+    /// <see cref="BotAccountRenewerSecretHolder"/> its machine route reads; the secret's revocation stays reachable with
+    /// the switches off.
     /// </summary>
     public static IServiceCollection AddBotAccountTokenSealing(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddScoped<IBotAccountService, BotAccountService>();
+        services.AddScoped<IBotAccountRenewalService, BotAccountRenewalService>();
+        services.AddSingleton<BotAccountRenewerSecretHolder>();
 
         if (!IsEnabled(configuration))
         {
@@ -74,6 +86,7 @@ public static class BotAccountRegistration
                 client.Timeout = WriteClientTimeout;
                 client.DefaultRequestHeaders.UserAgent.ParseAdd("EmotePurge/1.0");
             })
+            .UseSocketsHttpHandler((handler, _) => handler.PooledConnectionLifetime = WriteClientPooledConnectionLifetime)
             .RemoveAllLoggers()
             .AddHttpMessageHandler(serviceProvider => new ProviderRequestTelemetryHandler(
                 RateLimitProviders.SevenTv,

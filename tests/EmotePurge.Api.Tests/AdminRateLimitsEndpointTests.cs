@@ -81,8 +81,9 @@ public class AdminRateLimitsEndpointTests : IClassFixture<ApiFactory>
         Assert.True(root.GetProperty("telemetryAvailable").GetBoolean());
 
         var policies = root.GetProperty("policies").EnumerateArray().ToList();
-        // Every registered policy shows up, not only the one with traffic.
-        Assert.Equal(11, policies.Count);
+        // Every registered policy shows up, not only the one with traffic; the renewer's policy (#487) as two rows, one per
+        // bucket.
+        Assert.Equal(14, policies.Count);
 
         var resync = policies.Single(p => p.GetProperty("name").GetString() == RateLimitPolicyNames.ChannelResync);
         Assert.Equal("fixed-window", resync.GetProperty("type").GetString());
@@ -103,6 +104,13 @@ public class AdminRateLimitsEndpointTests : IClassFixture<ApiFactory>
         var publicChannelHealth = policies.Single(p => p.GetProperty("name").GetString() == RateLimitPolicyNames.PublicChannelHealth);
         Assert.Equal("remote-ip", publicChannelHealth.GetProperty("partition").GetString());
         Assert.Equal(10, publicChannelHealth.GetProperty("capacity").GetInt32());
+
+        var renewer = policies.Single(p => p.GetProperty("name").GetString() == RateLimitPolicyNames.BotAccountRenewer);
+        Assert.Equal(("renewer-secret", 30), (renewer.GetProperty("partition").GetString(), renewer.GetProperty("capacity").GetInt32()));
+        var renewerUnauthenticated = policies.Single(p => p.GetProperty("name").GetString() == RateLimitPolicyNames.BotAccountRenewerUnauthenticated);
+        Assert.Equal(("remote-ip", 10), (renewerUnauthenticated.GetProperty("partition").GetString(), renewerUnauthenticated.GetProperty("capacity").GetInt32()));
+        var botAccountHealth = policies.Single(p => p.GetProperty("name").GetString() == RateLimitPolicyNames.PublicBotAccountHealth);
+        Assert.Equal(("remote-ip", 10), (botAccountHealth.GetProperty("partition").GetString(), botAccountHealth.GetProperty("capacity").GetInt32()));
 
         var lastRejection = root.GetProperty("lastLocalRejection");
         Assert.Equal(RateLimitPolicyNames.ChannelResync, lastRejection.GetProperty("policyName").GetString());
@@ -168,7 +176,7 @@ public class AdminRateLimitsEndpointTests : IClassFixture<ApiFactory>
         // The effective configuration is unaffected by a Redis outage — it comes from options, not
         // from the counter store.
         var policies = root.GetProperty("policies").EnumerateArray().ToList();
-        Assert.Equal(11, policies.Count);
+        Assert.Equal(14, policies.Count);
         Assert.All(policies, p =>
         {
             Assert.Equal(0, p.GetProperty("acceptedLastMinute").GetInt64());

@@ -1,4 +1,4 @@
-import { BotAccountState } from '../../core/admin/admin.model';
+import { BotAccountRenewal, BotAccountState } from '../../core/admin/admin.model';
 
 /** From this many days before `exp` the page warns. Matches the server's own warning window: the
  *  warning stays while the renewal has not worked, so it must not depend on anything else. */
@@ -42,6 +42,40 @@ export function botTokenExpiryNotice(
  *  request is in flight. */
 export function canSubmitBotToken(token: string, busy: boolean): boolean {
   return !busy && token.trim().length > 0;
+}
+
+/** The text a global admin retypes to revoke the machine secret. */
+export const BOT_RENEWER_SECRET_REVOKE_CONFIRM_TEXT = 'renewer-secret';
+
+export type BotCredentialVerification = 'verified' | 'pending' | 'none';
+
+/** Whether the worker has verified the credential that is current now. `pending` = a swap or a new
+ *  token has not been verified yet (the server alarms 15 minutes after it). */
+export function botCredentialVerification(
+  state: BotAccountState,
+  renewal: BotAccountRenewal,
+): BotCredentialVerification {
+  if (!state.tokenPresent) {
+    return 'none';
+  }
+  return renewal.verifiedCredentialVersion === renewal.credentialVersion ? 'verified' : 'pending';
+}
+
+/** "Renew now" is offered only when the server says renewal is available, a token exists and no
+ *  run is open. A pending request does not lock it: the server books a new request as "due now" and
+ *  so skips the back-off, which is how the operator ends a long wait after a transient failure. */
+export function canRequestRenewal(
+  state: BotAccountState,
+  renewal: BotAccountRenewal,
+  busy: boolean,
+): boolean {
+  return !busy && renewal.available && state.tokenPresent && !renewal.runStartedAtUtc;
+}
+
+/** The send button of the machine secret: locked while empty (whitespace only counts as empty), a
+ *  request is in flight, or renewal is not available (the route would answer 404). */
+export function canSubmitRenewerSecret(secret: string, busy: boolean, available: boolean): boolean {
+  return available && canSubmitBotToken(secret, busy);
 }
 
 function isPastExpiry(state: BotAccountState, now: Date): boolean {

@@ -170,6 +170,58 @@ public class BotAccountTokenBoundaryTests(PostgresFixture fixture) : IAsyncLifet
         Assert.Contains(await rig.ReadLogRowsAsync(), row => row.Category.EndsWith(nameof(BotAccountService), StringComparison.Ordinal));
     }
 
+    // The renewal's API half (#487 T19, AK74/AK75): the machine secret set, refused and revoked, a tick that claims a run,
+    // a result report carrying a fresh JWT (swapped in), one carrying an error code and one for a run that is gone. The
+    // secret (whole and in parts), both JWTs, their seals, a cookie value, `auth-token=`, `persistent=` and an address
+    // with `code=` never reach the console, the stored log rows, the audit entries or the credential row.
+    [Fact]
+    public async Task TheRenewalPath_SecretTickAndReports_LeakNothingIntoAnySink()
+    {
+        await using var rig = await Rig.StartAsync(fixture, DatabaseName, []);
+        var first = Jwt(DateTime.UtcNow.AddDays(2), "01BOT");
+        var renewed = RenewedJwt("01BOT");
+        var secret = BotAccountRenewerSecretTests.NewSecret();
+        var other = BotAccountRenewerSecretTests.NewSecret();
+        const string CookieValue = "cookie-value-0123456789abcdef0123456789abcdef";
+
+        rig.Watch(first);
+        rig.Watch(renewed);
+        rig.WatchValues(secret, other, CookieValue, "auth-token=", $"persistent={CookieValue}", "code=oauth-code-123456");
+
+        Assert.Equal(BotAccountTokenSetOutcome.Set, await rig.Admin().SetTokenAsync(first, Actor));
+        await rig.MakeRenewableAsync("01BOT");
+        Assert.Equal(BotAccountRenewerSecretSetOutcome.Malformed, await rig.Renewal().SetRenewerSecretAsync("short-" + CookieValue, Actor));
+        Assert.Equal(BotAccountRenewerSecretSetOutcome.Set, await rig.Renewal().SetRenewerSecretAsync(secret, Actor));
+
+        var wrong = await rig.Renewal().TickAsync(BotAccountRenewerSecret.Hash(other), new BotAccountTick(TwitchSessionStates.Valid, null));
+        Assert.Equal(BotAccountTickKind.Unauthorized, wrong.Kind);
+        var claim = await rig.Renewal().TickAsync(BotAccountRenewerSecret.Hash(secret), new BotAccountTick(TwitchSessionStates.Valid, DateTime.UtcNow.AddDays(150)));
+        Assert.Equal(BotAccountTickKind.Run, claim.Kind);
+
+        var swapped = await rig.Renewal().ReportRunAsync(
+            BotAccountRenewerSecret.Hash(secret), claim.RunId!.Value, new BotAccountRunReport(renewed, null, TwitchSessionStates.Valid, DateTime.UtcNow.AddDays(150)));
+        Assert.Equal(BotAccountRunReportOutcome.Acknowledged, swapped);
+        await rig.WatchSealAsync();
+
+        // A report for a run that no longer exists, carrying a JWT, and one with an error code (the cookie value is never
+        // an input of the route, so it only has to stay out of the sinks).
+        var stale = await rig.Renewal().ReportRunAsync(
+            BotAccountRenewerSecret.Hash(secret), Guid.NewGuid(), new BotAccountRunReport(first, null, TwitchSessionStates.Valid, null));
+        Assert.Equal(BotAccountRunReportOutcome.Stale, stale);
+        var unauthorized = await rig.Renewal().ReportRunAsync(
+            BotAccountRenewerSecret.Hash(other), claim.RunId!.Value, new BotAccountRunReport(null, "unavailable", TwitchSessionStates.Valid, null));
+        Assert.Equal(BotAccountRunReportOutcome.Unauthorized, unauthorized);
+
+        Assert.True(await rig.Renewal().DeleteRenewerSecretAsync(Actor));
+        await rig.AssertNothingLeakedAsync(expectLogRows: true);
+    }
+
+    private static string RenewedJwt(string subject)
+    {
+        var issued = DateTimeOffset.UtcNow;
+        return JwtFromPayload($$"""{"sub":"{{subject}}","iat":{{issued.ToUnixTimeSeconds()}},"exp":{{issued.AddDays(30).ToUnixTimeSeconds()}}}""");
+    }
+
     private static string Jwt(DateTime expiresAt, string subject) =>
         JwtFromPayload($$"""{"sub":"{{subject}}","exp":{{new DateTimeOffset(expiresAt).ToUnixTimeSeconds()}}}""");
 
@@ -252,9 +304,32 @@ public class BotAccountTokenBoundaryTests(PostgresFixture fixture) : IAsyncLifet
             db ?? OpenDb([]),
             _sealer,
             new BotAccountOptions { Enabled = true },
+            new WishOptions(),
             Publisher,
             TimeProvider.System,
             _harness.Factory.CreateLogger<BotAccountService>());
+
+        public BotAccountRenewalService Renewal() => new(
+            OpenDb([]),
+            _sealer,
+            new BotAccountOptions { Enabled = true, Renewal = { Enabled = true } },
+            new WishOptions { Enabled = true },
+            new BotAccountRenewerSecretHolder(),
+            Publisher,
+            TimeProvider.System,
+            _harness.Factory.CreateLogger<BotAccountRenewalService>());
+
+        // The row as the worker's verification leaves it: valid, the bot identity known.
+        public async Task MakeRenewableAsync(string botSevenTvUserId)
+        {
+            await using var db = _fixture.CreateDbContext(_databaseName);
+            var row = await db.BotAccountCredentials.SingleAsync();
+            row.Status = BotAccountStatus.Valid;
+            row.BotSevenTvUserId = botSevenTvUserId;
+            await db.SaveChangesAsync();
+        }
+
+        public void WatchValues(params string[] values) => _forbidden.AddRange(values);
 
         public AppDbContext OpenDb(IEnumerable<Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor> interceptors)
         {

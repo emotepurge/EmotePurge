@@ -35,7 +35,7 @@ public class BotAccountTokenResponseBoundaryTests : IClassFixture<ApiFactory>
         _factory = factory;
         _factory.BotAccount.ResetStubs();
         _factory.BotAccount.GetAsync(Arg.Any<CancellationToken>())
-            .Returns(new BotAccountStateDto(true, BotAccountStatus.Valid, null, null, "01M7XAHYKT63HSZMS71AW0C5TG", null, null, false, null));
+            .Returns(new BotAccountStateDto(true, BotAccountStatus.Valid, null, null, "01M7XAHYKT63HSZMS71AW0C5TG", null, null, false, null, BotAccountRenewalStateDto.Empty(false), []));
         _factory.ChannelAccess.IsGlobalAdmin(Arg.Any<TwitchPrincipalInfo>())
             .Returns(call => call.Arg<TwitchPrincipalInfo>().TwitchUserId == Admin);
     }

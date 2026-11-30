@@ -36,6 +36,27 @@ internal static class RateLimitPolicyNames
     internal const string PublicChannelHealth = "PublicChannelHealth";
 
     /// <summary>
+    /// The anonymous <c>GET /api/health/bot-account</c> (#487, spec 18.7), partitioned by remote IP like
+    /// <see cref="PublicChannelHealth"/>, with its own counter for its own uptime monitor.
+    /// </summary>
+    internal const string PublicBotAccountHealth = "PublicBotAccountHealth";
+
+    /// <summary>
+    /// The renewer's machine route <c>/api/internal/bot-account/renewal</c> (#487, spec 18.5, Revision 5 S5-1). One
+    /// registered policy with two buckets, because the limiter runs before every endpoint filter: a request whose bearer
+    /// value hashes to the current secret goes into a reserved bucket named by this constant, everything else into a
+    /// per-IP bucket named <see cref="BotAccountRenewerUnauthenticated"/>, so unauthenticated traffic can never empty the
+    /// renewer's budget. The sorting decides the bucket only, never the authentication.
+    /// </summary>
+    internal const string BotAccountRenewer = "BotAccountRenewer";
+
+    /// <summary>
+    /// The per-IP bucket of <see cref="BotAccountRenewer"/>. Not a registered policy of its own: the name labels that
+    /// bucket in the rejection log, the telemetry and the admin snapshot.
+    /// </summary>
+    internal const string BotAccountRenewerUnauthenticated = "BotAccountRenewerUnauthenticated";
+
+    /// <summary>
     /// The anonymous legal-pages endpoints (<c>GET /api/legal/availability</c>,
     /// <c>GET /api/legal/{kind}/{language}</c>, issue #247), partitioned by remote IP like
     /// <see cref="PublicHealth"/> — but its own policy, not a share of it. <c>PublicHealth</c>'s

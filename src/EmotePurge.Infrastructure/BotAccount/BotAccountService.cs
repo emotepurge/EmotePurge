@@ -23,6 +23,7 @@ public sealed class BotAccountService(
     AppDbContext db,
     IBotAccountTokenSealer sealer,
     BotAccountOptions options,
+    WishOptions wishOptions,
     IRedisPublisher redisPublisher,
     TimeProvider timeProvider,
     ILogger<BotAccountService> logger) : IBotAccountService
@@ -31,35 +32,75 @@ public sealed class BotAccountService(
 
     public async Task<BotAccountStateDto> GetAsync(CancellationToken cancellationToken = default)
     {
-        var row = await db.BotAccountCredentials.AsNoTracking()
+        // Every column the read and the alarm reasons need, never the seal (only whether there is one) and never the
+        // secret hash (only when it was set).
+        var read = await db.BotAccountCredentials.AsNoTracking()
             .Where(c => c.Id == BotAccountCredential.SingletonId)
             .Select(c => new
             {
                 TokenPresent = c.SealedToken != null,
-                c.Status,
-                c.ExpiresAtUtc,
-                c.BotSevenTvUserId,
-                c.LastVerifiedAtUtc,
-                c.LastErrorCode,
-                c.KillSwitch,
-                c.PausedUntilUtc,
+                Row = new BotAccountCredential
+                {
+                    ExpiresAtUtc = c.ExpiresAtUtc,
+                    SetAtUtc = c.SetAtUtc,
+                    Status = c.Status,
+                    BotSevenTvUserId = c.BotSevenTvUserId,
+                    LastVerifiedAtUtc = c.LastVerifiedAtUtc,
+                    LastErrorCode = c.LastErrorCode,
+                    KillSwitch = c.KillSwitch,
+                    PausedUntilUtc = c.PausedUntilUtc,
+                    CredentialVersion = c.CredentialVersion,
+                    RenewalRequestedAtUtc = c.RenewalRequestedAtUtc,
+                    RenewalRunId = c.RenewalRunId,
+                    RenewalRunStartedAtUtc = c.RenewalRunStartedAtUtc,
+                    LastRenewalSucceededAtUtc = c.LastRenewalSucceededAtUtc,
+                    NextRenewalAttemptAtUtc = c.NextRenewalAttemptAtUtc,
+                    RenewalFailureCount = c.RenewalFailureCount,
+                    LastRenewalErrorCode = c.LastRenewalErrorCode,
+                    RenewerSeenAtUtc = c.RenewerSeenAtUtc,
+                    RenewerSecretSetAtUtc = c.RenewerSecretSetAtUtc,
+                    TwitchSessionExpiresAtUtc = c.TwitchSessionExpiresAtUtc,
+                    LastRenewalRunOutcome = c.LastRenewalRunOutcome,
+                    TwitchSessionState = c.TwitchSessionState,
+                    LastVerifiedCredentialVersion = c.LastVerifiedCredentialVersion,
+                },
             })
             .FirstOrDefaultAsync(cancellationToken);
-        if (row is null)
+        var available = BotAccountRenewalPolicy.SwitchesOn(wishOptions.Enabled, options);
+        if (read is null)
         {
-            return new BotAccountStateDto(false, BotAccountStatus.None, null, null, null, null, null, false, null);
+            return new BotAccountStateDto(
+                false, BotAccountStatus.None, null, null, null, null, null, false, null, BotAccountRenewalStateDto.Empty(available), []);
         }
 
+        var row = read.Row;
+        var now = UtcNow();
         return new BotAccountStateDto(
-            row.TokenPresent,
+            read.TokenPresent,
             row.Status,
             row.ExpiresAtUtc,
-            DaysUntil(row.ExpiresAtUtc, UtcNow()),
+            DaysUntil(row.ExpiresAtUtc, now),
             row.BotSevenTvUserId,
             row.LastVerifiedAtUtc,
             row.LastErrorCode,
             row.KillSwitch,
-            row.PausedUntilUtc);
+            row.PausedUntilUtc,
+            new BotAccountRenewalStateDto(
+                available,
+                row.RenewalRequestedAtUtc,
+                row.RenewalRunId is null ? null : row.RenewalRunStartedAtUtc,
+                row.LastRenewalRunOutcome,
+                row.LastRenewalSucceededAtUtc,
+                row.LastRenewalErrorCode,
+                row.RenewalFailureCount,
+                row.NextRenewalAttemptAtUtc,
+                row.TwitchSessionState,
+                row.TwitchSessionExpiresAtUtc,
+                row.RenewerSeenAtUtc,
+                row.RenewerSecretSetAtUtc,
+                row.LastVerifiedCredentialVersion,
+                row.CredentialVersion),
+            BotAccountRenewalPolicy.AlertReasons(row, options, now));
     }
 
     public async Task<BotAccountTokenSetOutcome> SetTokenAsync(
@@ -90,7 +131,7 @@ public sealed class BotAccountService(
 
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
-            var row = await LockRowAsync(createIfMissing: true, cancellationToken)
+            var row = await db.LockBotAccountForUpdateAsync(createIfMissing: true, cancellationToken)
                 ?? throw new InvalidOperationException("The bot account row is missing right after its upsert.");
 
             row.SealedToken = sealedToken;
@@ -124,7 +165,7 @@ public sealed class BotAccountService(
         {
             // No row, or a row without a token (a kill switch set before any token): nothing to delete, nothing to
             // record, and no version moves, so a repeated delete is a no-op.
-            var row = await LockRowAsync(createIfMissing: false, cancellationToken);
+            var row = await db.LockBotAccountForUpdateAsync(createIfMissing: false, cancellationToken);
             if (row?.SealedToken is null)
             {
                 return false;
@@ -157,7 +198,7 @@ public sealed class BotAccountService(
 
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
-            var row = await LockRowAsync(createIfMissing: true, cancellationToken)
+            var row = await db.LockBotAccountForUpdateAsync(createIfMissing: true, cancellationToken)
                 ?? throw new InvalidOperationException("The bot account row is missing right after its upsert.");
             if (row.KillSwitch == enabled)
             {
@@ -177,22 +218,6 @@ public sealed class BotAccountService(
         // The worker reads the switch in every send transaction anyway; the nudge only lets its fallback run start now.
         await NudgeWorkerAsync(cancellationToken);
         return true;
-    }
-
-    // Materialised with ToListAsync and nothing composed on top, so the locking clause stays on the outermost SELECT.
-    private async Task<BotAccountCredential?> LockRowAsync(bool createIfMissing, CancellationToken cancellationToken)
-    {
-        if (createIfMissing)
-        {
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"""INSERT INTO "BotAccountCredentials" ("Id") VALUES ({BotAccountCredential.SingletonId}) ON CONFLICT ("Id") DO NOTHING""",
-                cancellationToken);
-        }
-
-        var rows = await db.BotAccountCredentials
-            .FromSql($"""SELECT * FROM "BotAccountCredentials" WHERE "Id" = {BotAccountCredential.SingletonId} FOR UPDATE""")
-            .ToListAsync(cancellationToken);
-        return rows.SingleOrDefault();
     }
 
     // Committed before announced. The nudge is an accelerator only: a Redis outage must not turn a stored write into an
