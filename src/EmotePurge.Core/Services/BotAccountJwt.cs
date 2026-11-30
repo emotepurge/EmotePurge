@@ -22,6 +22,34 @@ public static class BotAccountJwt
     /// </summary>
     public static DateTime? TryReadExpiry(string? token)
     {
+        if (TryReadPayload(token) is not { } payload || !ReadClaims(payload, out var exp, out _, out _))
+        {
+            return null;
+        }
+
+        return exp;
+    }
+
+    /// <summary>
+    /// The claims a renewal swap checks (plan #487 2.13, spec 18.4): <c>exp</c> as for <see cref="TryReadExpiry"/>, plus
+    /// <c>iat</c> (a positive NumericDate like <c>exp</c>, required) and <c>sub</c> (a non-empty string, required).
+    /// <c>null</c> for every token <see cref="TryReadExpiry"/> rejects and for one without a usable <c>iat</c> or
+    /// <c>sub</c>. The values are read for comparison only; the signature is still not verified.
+    /// </summary>
+    public static BotAccountJwtClaims? TryReadClaims(string? token)
+    {
+        if (TryReadPayload(token) is not { } payload || !ReadClaims(payload, out var exp, out var iat, out var sub)
+            || iat is not { } issuedAt || string.IsNullOrEmpty(sub))
+        {
+            return null;
+        }
+
+        return new BotAccountJwtClaims(exp, issuedAt, sub);
+    }
+
+    // The payload of a token of JWT form: three base64url segments, a JSON object as header. Null otherwise.
+    private static byte[]? TryReadPayload(string? token)
+    {
         if (string.IsNullOrEmpty(token) || token.Length > MaxLength)
         {
             return null;
@@ -41,47 +69,88 @@ public static class BotAccountJwt
             return null;
         }
 
-        return ReadExp(payload);
+        return payload;
     }
 
-    private static DateTime? ReadExp(byte[] payload)
+    // False unless the payload is a JSON object with a usable exp. iat and sub are optional here and null when absent or
+    // unusable; TryReadClaims requires them.
+    private static bool ReadClaims(byte[] payload, out DateTime exp, out DateTime? iat, out string? sub)
     {
+        exp = default;
+        iat = null;
+        sub = null;
         try
         {
             using var document = JsonDocument.Parse(payload);
-            if (document.RootElement.ValueKind != JsonValueKind.Object
-                || !document.RootElement.TryGetProperty("exp", out var exp)
-                || exp.ValueKind != JsonValueKind.Number)
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("exp", out var expElement)
+                || ReadNumericDate(expElement) is not { } expiresAt)
             {
-                return null;
+                return false;
             }
 
-            long seconds;
-            if (exp.TryGetInt64(out var whole))
+            exp = expiresAt;
+            if (root.TryGetProperty("iat", out var iatElement))
             {
-                seconds = whole;
-            }
-            else if (exp.TryGetDouble(out var fractional) && double.IsFinite(fractional) && fractional > 0 && fractional < MaxUnixSeconds)
-            {
-                // RFC 7519 allows a fractional NumericDate; the whole second is enough here.
-                seconds = (long)Math.Floor(fractional);
-            }
-            else
-            {
-                return null;
+                iat = ReadNumericDate(iatElement);
             }
 
-            if (seconds <= 0 || seconds > MaxUnixSeconds)
+            if (root.TryGetProperty("sub", out var subElement) && subElement.ValueKind == JsonValueKind.String)
             {
-                return null;
+                sub = TryReadString(subElement);
             }
 
-            return DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime;
+            return true;
         }
         catch (JsonException)
         {
+            return false;
+        }
+    }
+
+    // GetString throws InvalidOperationException for a string that is no valid UTF-16 once unescaped (an unpaired surrogate
+    // such as "\uD800"); such a claim is unusable, not an error, so expiry-only reads stay independent of it.
+    private static string? TryReadString(JsonElement value)
+    {
+        try
+        {
+            return value.GetString();
+        }
+        catch (InvalidOperationException)
+        {
             return null;
         }
+    }
+
+    private static DateTime? ReadNumericDate(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Number)
+        {
+            return null;
+        }
+
+        long seconds;
+        if (value.TryGetInt64(out var whole))
+        {
+            seconds = whole;
+        }
+        else if (value.TryGetDouble(out var fractional) && double.IsFinite(fractional) && fractional > 0 && fractional < MaxUnixSeconds)
+        {
+            // RFC 7519 allows a fractional NumericDate; the whole second is enough here.
+            seconds = (long)Math.Floor(fractional);
+        }
+        else
+        {
+            return null;
+        }
+
+        if (seconds <= 0 || seconds > MaxUnixSeconds)
+        {
+            return null;
+        }
+
+        return DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime;
     }
 
     private static bool IsJsonObject(byte[] json)
@@ -120,3 +189,9 @@ public static class BotAccountJwt
         }
     }
 }
+
+/// <summary>The claims <see cref="BotAccountJwt.TryReadClaims"/> reads; no <c>ToString</c> beyond the record's, and no token.</summary>
+/// <param name="ExpiresAtUtc"><c>exp</c>.</param>
+/// <param name="IssuedAtUtc"><c>iat</c>.</param>
+/// <param name="Subject"><c>sub</c>: for a 7TV token the account's 7TV id.</param>
+public sealed record BotAccountJwtClaims(DateTime ExpiresAtUtc, DateTime IssuedAtUtc, string Subject);

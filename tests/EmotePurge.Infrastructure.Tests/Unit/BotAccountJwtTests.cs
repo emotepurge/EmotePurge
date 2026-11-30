@@ -111,6 +111,52 @@ public class BotAccountJwtTests
         Assert.Null(BotAccountJwt.TryReadExpiry(Jwt($$"""{"exp":1893456000,"pad":"{{padding}}"}""")));
     }
 
+    // The swap's claims (#487 T16, spec 18.4): exp as above, plus a required iat and sub.
+    [Fact]
+    public void ReadsTheSwapClaims()
+    {
+        var claims = BotAccountJwt.TryReadClaims(Jwt("""{"sub":"01BOT","iat":1890864000,"exp":1893456000}"""));
+
+        Assert.Equal(
+            new BotAccountJwtClaims(new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc), new DateTime(2029, 12, 2, 0, 0, 0, DateTimeKind.Utc), "01BOT"),
+            claims);
+    }
+
+    [Theory]
+    [InlineData("""{"sub":"01BOT","exp":1893456000}""")]
+    [InlineData("""{"iat":1890864000,"exp":1893456000}""")]
+    [InlineData("""{"sub":"","iat":1890864000,"exp":1893456000}""")]
+    [InlineData("""{"sub":42,"iat":1890864000,"exp":1893456000}""")]
+    [InlineData("""{"sub":"01BOT","iat":"1890864000","exp":1893456000}""")]
+    [InlineData("""{"sub":"01BOT","iat":0,"exp":1893456000}""")]
+    [InlineData("""{"sub":"01BOT","iat":1890864000}""")]
+    public void TheSwapClaims_NeedExpIatAndSub(string payload)
+    {
+        Assert.Null(BotAccountJwt.TryReadClaims(Jwt(payload)));
+    }
+
+    // An unpaired surrogate escape decodes to no valid string: the swap claims fail to parse, the expiry stays readable.
+    [Fact]
+    public void AnUndecodableSub_FailsTheSwapClaims_WithoutThrowing()
+    {
+        Assert.Null(BotAccountJwt.TryReadClaims(Jwt("""{"sub":"\uD800","iat":1890864000,"exp":1893456000}""")));
+    }
+
+    [Fact]
+    public void AnUndecodableSub_DoesNotAffectTheExpiry()
+    {
+        Assert.Equal(
+            new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            BotAccountJwt.TryReadExpiry(Jwt("""{"sub":"\uD800","iat":1890864000,"exp":1893456000}""")));
+    }
+
+    [Fact]
+    public void TheSwapClaims_OfAMalformedToken_AreNull()
+    {
+        Assert.Null(BotAccountJwt.TryReadClaims("not-a-jwt"));
+        Assert.Null(BotAccountJwt.TryReadClaims(null));
+    }
+
     private static string Jwt(string payload, string header = Header, string signature = Signature) =>
         $"{Encode(header)}.{Encode(payload)}.{signature}";
 

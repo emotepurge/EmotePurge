@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Threading.RateLimiting;
 using EmotePurge.Api.Validation;
 using EmotePurge.Core.Services;
+using EmotePurge.Infrastructure.BotAccount;
 using Microsoft.AspNetCore.RateLimiting;
 
 namespace EmotePurge.Api.RateLimiting;
@@ -59,6 +60,9 @@ internal static class RateLimitRejection
     /// reads is the one the client got, rather than a second derivation of it that can drift.
     /// </summary>
     private const string RetryAfterItemKey = "RateLimit:RetryAfterSeconds";
+
+    /// <summary>The one partition of the renewer's reserved bucket: a constant, nothing from the request.</summary>
+    private const string RenewerPartitionKey = "renewer-secret";
 
     /// <summary>Route value carrying the vote session id, the second half of the Voting partition.</summary>
     private const string SessionIdRouteValue = "sessionId";
@@ -184,6 +188,34 @@ internal static class RateLimitRejection
     }
 
     /// <summary>
+    /// The renewer's machine route (#487, spec 18.5, Revision 5 S5-1): two fixed-window buckets in one policy. A request
+    /// whose bearer value hashes to the secret in <paramref name="secretHolder"/> (constant-time compare) shares the one
+    /// reserved bucket <see cref="RateLimitPolicyNames.BotAccountRenewer"/>; every other request is counted per remote IP
+    /// as <see cref="RateLimitPolicyNames.BotAccountRenewerUnauthenticated"/>. The limiter runs before any endpoint
+    /// filter, so without the split unauthenticated traffic could empty the renewer's budget. The sorting decides the
+    /// bucket only: authentication stays with <c>BotAccountRenewerAuthorizationFilter</c> and the check under the row
+    /// lock. The partition key of the reserved bucket is a constant, never anything derived from the header.
+    /// </summary>
+    public static RateLimitPartition<string> PartitionBotAccountRenewer(
+        HttpContext httpContext,
+        BotAccountRenewerSecretHolder secretHolder,
+        RateLimitingOptions.FixedWindowPolicy renewerPolicy,
+        RateLimitingOptions.FixedWindowPolicy unauthenticatedPolicy)
+    {
+        var authorization = httpContext.Request.Headers.Authorization;
+        var presentedHash = authorization.Count == 1 ? BotAccountRenewerSecret.TryHashBearer(authorization[0]) : null;
+        if (presentedHash is not null && secretHolder.Matches(presentedHash))
+        {
+            Record(httpContext, RateLimitPolicyNames.BotAccountRenewer, RenewerPartitionKey, (int)Window.TotalSeconds);
+            return RateLimitPartition.GetFixedWindowLimiter(RenewerPartitionKey, _ => FixedWindowOptions(renewerPolicy.PermitLimit));
+        }
+
+        var ipKey = ResolveIpKey(httpContext);
+        Record(httpContext, RateLimitPolicyNames.BotAccountRenewerUnauthenticated, ipKey, (int)Window.TotalSeconds);
+        return RateLimitPartition.GetFixedWindowLimiter($"ip:{ipKey}", _ => FixedWindowOptions(unauthenticatedPolicy.PermitLimit));
+    }
+
+    /// <summary>
     /// Answers a rejected request: one warning in the log, a Retry-After header, and a body carrying
     /// a translatable error code.
     /// </summary>
@@ -304,6 +336,14 @@ internal static class RateLimitRejection
         httpContext.Items[PartitionItemKey] = partitionKey;
         httpContext.Items[RetryAfterFallbackItemKey] = retryAfterFallbackSeconds;
     }
+
+    private static FixedWindowRateLimiterOptions FixedWindowOptions(int permitLimit)
+        => new()
+        {
+            PermitLimit = permitLimit,
+            Window = Window,
+            QueueLimit = QueueLimit
+        };
 
     private static int FallbackSecondsFor(RateLimitingOptions.TokenBucketPolicy policy)
         => Math.Max(1, policy.ReplenishmentPeriodSeconds);

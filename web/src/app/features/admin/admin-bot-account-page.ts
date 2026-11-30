@@ -19,10 +19,14 @@ import {
   openTypedConfirmDialog,
 } from '../../shared/ui/typed-confirm-dialog';
 import {
+  BOT_RENEWER_SECRET_REVOKE_CONFIRM_TEXT,
   BOT_TOKEN_DELETE_CONFIRM_TEXT,
+  botCredentialVerification,
   botTokenExpiryNotice,
   botTokenStatus,
+  canRequestRenewal,
   canSubmitBotToken,
+  canSubmitRenewerSecret,
 } from './admin-bot-account-view';
 
 /**
@@ -52,6 +56,12 @@ import {
       <span class="sr-only" role="status">{{
         saved() ? ('admin.botAccount.tokenSaved' | transloco) : ''
       }}</span>
+      <span class="sr-only" role="status">{{ notice() ? (notice()! | transloco) : '' }}</span>
+      @if (notice(); as noticeKey) {
+        <app-notice-banner variant="info" aria-hidden="true">{{
+          noticeKey | transloco
+        }}</app-notice-banner>
+      }
       @if (saved()) {
         <app-notice-banner variant="info" aria-hidden="true">{{
           'admin.botAccount.tokenSaved' | transloco
@@ -75,6 +85,17 @@ import {
           <app-notice-banner variant="warning">{{
             'admin.botAccount.killSwitchOnNotice' | transloco
           }}</app-notice-banner>
+        }
+
+        @if (account.alertReasons.length > 0) {
+          <app-notice-banner variant="warning">
+            <p class="font-semibold">{{ 'admin.botAccount.alertReasons.heading' | transloco }}</p>
+            <ul class="list-disc pl-5">
+              @for (reason of account.alertReasons; track reason) {
+                <li>{{ 'admin.botAccount.alertReasons.' + reason | transloco }}</li>
+              }
+            </ul>
+          </app-notice-banner>
         }
 
         <section class="flex flex-col gap-3" aria-labelledby="bot-account-state">
@@ -151,6 +172,112 @@ import {
               }
             </div>
           </form>
+        </section>
+
+        <section class="flex flex-col gap-3" aria-labelledby="bot-account-renewal">
+          <h3 id="bot-account-renewal" class="text-base font-semibold">
+            {{ 'admin.botAccount.renewal.heading' | transloco }}
+          </h3>
+          <dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
+            <dt class="text-fg-muted">{{ 'admin.botAccount.renewal.lastRun' | transloco }}</dt>
+            <dd>{{ lastRunText() }}</dd>
+            <dt class="text-fg-muted">{{ 'admin.botAccount.renewal.nextAttempt' | transloco }}</dt>
+            <dd>{{ nextAttemptText() }}</dd>
+            <dt class="text-fg-muted">{{ 'admin.botAccount.renewal.session' | transloco }}</dt>
+            <dd>{{ sessionText() }}</dd>
+            <dt class="text-fg-muted">{{ 'admin.botAccount.renewal.renewerSeen' | transloco }}</dt>
+            <dd>{{ renewerSeenText() }}</dd>
+            <dt class="text-fg-muted">{{ 'admin.botAccount.renewal.verified' | transloco }}</dt>
+            <dd>
+              {{
+                'admin.botAccount.renewal.verification.' + verification()
+                  | transloco
+                    : {
+                        verified: account.renewal.verifiedCredentialVersion ?? '–',
+                        current: account.renewal.credentialVersion,
+                      }
+              }}
+            </dd>
+          </dl>
+          @if (account.renewal.available) {
+            <p class="text-sm text-fg-secondary">
+              {{
+                (account.renewal.requestedAtUtc || account.renewal.runStartedAtUtc
+                  ? 'admin.botAccount.renewal.pending'
+                  : 'admin.botAccount.renewal.help'
+                ) | transloco
+              }}
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <button
+                type="button"
+                appButton="outline"
+                [disabled]="!canRenew()"
+                (click)="renewNow()"
+              >
+                {{ 'admin.botAccount.renewal.renewNow' | transloco }}
+              </button>
+            </div>
+          } @else {
+            <p class="text-sm text-fg-secondary">
+              {{ 'admin.botAccount.renewal.unavailable' | transloco }}
+            </p>
+          }
+        </section>
+
+        <section class="flex flex-col gap-3" aria-labelledby="bot-account-secret">
+          <h3 id="bot-account-secret" class="text-base font-semibold">
+            {{ 'admin.botAccount.renewerSecret.heading' | transloco }}
+          </h3>
+          <p class="text-sm text-fg-secondary">
+            {{ 'admin.botAccount.renewerSecret.help' | transloco }}
+          </p>
+          <dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
+            <dt class="text-fg-muted">
+              {{ 'admin.botAccount.renewerSecret.setSince' | transloco }}
+            </dt>
+            <dd>{{ secretSetText() }}</dd>
+          </dl>
+          @if (account.renewal.available) {
+            <form class="flex flex-col gap-2" (submit)="submitSecret($event)">
+              <label class="text-sm text-fg-secondary" for="bot-account-secret-input">
+                {{ 'admin.botAccount.renewerSecret.label' | transloco }}
+              </label>
+              <input
+                id="bot-account-secret-input"
+                type="password"
+                class="app-input w-full"
+                autocomplete="off"
+                autocapitalize="off"
+                autocorrect="off"
+                spellcheck="false"
+                [value]="secretInput()"
+                (input)="onSecretInput($event)"
+              />
+              <div class="flex flex-wrap gap-2">
+                <button type="submit" appButton="primary" [disabled]="!canSubmitSecret()">
+                  {{
+                    (account.renewal.secretSetAtUtc
+                      ? 'admin.botAccount.renewerSecret.replace'
+                      : 'admin.botAccount.renewerSecret.set'
+                    ) | transloco
+                  }}
+                </button>
+              </div>
+            </form>
+          }
+          @if (account.renewal.secretSetAtUtc) {
+            <div class="flex flex-wrap gap-2">
+              <button
+                type="button"
+                appButton="danger-quiet"
+                [disabled]="busy()"
+                (click)="confirmRevokeSecret()"
+              >
+                {{ 'admin.botAccount.renewerSecret.revoke.button' | transloco }}
+              </button>
+            </div>
+          }
         </section>
 
         <section class="flex flex-col gap-3" aria-labelledby="bot-account-kill">
@@ -243,7 +370,27 @@ export class AdminBotAccountPage {
   protected readonly tokenInput = signal('');
   protected readonly busy = signal(false);
   protected readonly saved = signal(false);
+  /** Translation key of a success notice for the secret and renewal actions. */
+  protected readonly notice = signal<string | null>(null);
   protected readonly canSubmit = computed(() => canSubmitBotToken(this.tokenInput(), this.busy()));
+
+  /** The machine secret field: like the token field, emptied on every send, never echoed. */
+  protected readonly secretInput = signal('');
+  protected readonly canSubmitSecret = computed(() =>
+    canSubmitRenewerSecret(
+      this.secretInput(),
+      this.busy(),
+      this.state()?.renewal.available ?? false,
+    ),
+  );
+  protected readonly canRenew = computed(() => {
+    const state = this.state();
+    return state ? canRequestRenewal(state, state.renewal, this.busy()) : false;
+  });
+  protected readonly verification = computed(() => {
+    const state = this.state();
+    return state ? botCredentialVerification(state, state.renewal) : 'none';
+  });
 
   // Separate from the resource's error so a failed action survives the reload after it.
   private readonly actionError = signal<string | null>(null);
@@ -276,9 +423,55 @@ export class AdminBotAccountPage {
     return iso ? this.formatDate()(iso) : null;
   });
 
+  private readonly dateOrDash = computed(() => {
+    const format = this.formatDate();
+    return (iso: string | null | undefined) => (iso ? format(iso) : '–');
+  });
+
+  protected readonly nextAttemptText = computed(() =>
+    this.dateOrDash()(this.state()?.renewal.nextAttemptAtUtc),
+  );
+  protected readonly renewerSeenText = computed(() =>
+    this.dateOrDash()(this.state()?.renewal.renewerSeenAtUtc),
+  );
+  protected readonly secretSetText = computed(() =>
+    this.dateOrDash()(this.state()?.renewal.secretSetAtUtc),
+  );
+  protected readonly lastRunText = computed(() => {
+    const renewal = this.state()?.renewal;
+    if (!renewal?.lastRunOutcome) {
+      return '–';
+    }
+    // Reads `lang()` so a language switch re-translates the label, not only the date.
+    const outcome = this.translocoService.translate(
+      `admin.botAccount.renewal.outcome.${renewal.lastRunOutcome}`,
+      {},
+      this.languageService.lang(),
+    );
+    const at = renewal.lastSucceededAtUtc;
+    return renewal.lastRunOutcome === 'succeeded' && at
+      ? `${outcome} (${this.formatDate()(at)})`
+      : outcome;
+  });
+  protected readonly sessionText = computed(() => {
+    const renewal = this.state()?.renewal;
+    if (!renewal?.sessionState) {
+      return '–';
+    }
+    const label = this.translocoService.translate(
+      `admin.botAccount.renewal.sessionState.${renewal.sessionState}`,
+      {},
+      this.languageService.lang(),
+    );
+    return renewal.sessionExpiresAtUtc
+      ? `${label} (${this.formatDate()(renewal.sessionExpiresAtUtc)})`
+      : label;
+  });
+
   protected reload(): void {
     // A success notice or an action error describes the state before this refresh.
     this.saved.set(false);
+    this.notice.set(null);
     this.actionError.set(null);
     this.stateResource.reload();
   }
@@ -296,6 +489,51 @@ export class AdminBotAccountPage {
     const token = this.tokenInput().trim();
     this.tokenInput.set('');
     this.run(this.adminService.setBotAccountToken(token), true);
+  }
+
+  protected onSecretInput(event: Event): void {
+    this.secretInput.set((event.target as HTMLInputElement).value);
+  }
+
+  protected submitSecret(event: Event): void {
+    event.preventDefault();
+    if (!this.canSubmitSecret()) {
+      return;
+    }
+    // Taken and cleared before the request: the field is empty whatever the answer is. The value
+    // goes nowhere but the request body: not into a notice, not into a log.
+    const secret = this.secretInput().trim();
+    this.secretInput.set('');
+    this.run(
+      this.adminService.setBotAccountRenewerSecret(secret),
+      'admin.botAccount.renewerSecret.saved',
+    );
+  }
+
+  protected renewNow(): void {
+    if (this.canRenew()) {
+      this.run(this.adminService.renewBotAccount(), 'admin.botAccount.renewal.requested');
+    }
+  }
+
+  protected confirmRevokeSecret(): void {
+    const data: TypedConfirmDialogData = {
+      title: this.translocoService.translate('admin.botAccount.renewerSecret.revoke.title'),
+      message: this.translocoService.translate('admin.botAccount.renewerSecret.revoke.message'),
+      requiredText: BOT_RENEWER_SECRET_REVOKE_CONFIRM_TEXT,
+      inputLabel: this.translocoService.translate(
+        'admin.botAccount.renewerSecret.revoke.inputLabel',
+        { text: BOT_RENEWER_SECRET_REVOKE_CONFIRM_TEXT },
+      ),
+      confirmLabel: this.translocoService.translate(
+        'admin.botAccount.renewerSecret.revoke.confirm',
+      ),
+    };
+    openTypedConfirmDialog(this.dialog, data).closed.subscribe((confirmed) => {
+      if (confirmed) {
+        this.run(this.adminService.deleteBotAccountRenewerSecret(), false);
+      }
+    });
   }
 
   protected confirmDeleteToken(): void {
@@ -328,14 +566,17 @@ export class AdminBotAccountPage {
     });
   }
 
-  private run(request: Observable<void>, announceSaved: boolean): void {
+  /** `announce`: `true` = the token notice, a string = the translation key of another notice. */
+  private run(request: Observable<void>, announce: boolean | string): void {
     this.actionError.set(null);
     this.saved.set(false);
+    this.notice.set(null);
     this.busy.set(true);
     request.subscribe({
       next: () => {
         this.busy.set(false);
-        this.saved.set(announceSaved);
+        this.saved.set(announce === true);
+        this.notice.set(typeof announce === 'string' ? announce : null);
         this.stateResource.reload();
       },
       error: (error: HttpErrorResponse) => {

@@ -272,6 +272,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// <summary>Substituted like <see cref="BotAccount"/>, for the <c>wishes</c> numbers of the same read.</summary>
     public IWishBotService WishBot { get; } = Substitute.For<IWishBotService>();
 
+    /// <summary>
+    /// Substituted like <see cref="BotAccount"/>, for the renewal's machine route and admin routes (#487, PR 3). The
+    /// in-process secret holder stays real; a test sets it through the factory's services.
+    /// <c>BotAccount:Renewal:Enabled</c> is off here; <see cref="WithBotAccountRenewalEnabled"/> is the on variant.
+    /// </summary>
+    public IBotAccountRenewalService BotAccountRenewal { get; } = Substitute.For<IBotAccountRenewalService>();
+
     // One 3072-bit key per test run, generated lazily: only the enabled variant needs it.
     private static readonly Lazy<string> BotAccountPublicKey = new(() =>
     {
@@ -284,7 +291,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         WishBot.GetAdminSummaryAsync(Arg.Any<CancellationToken>())
             .Returns(new WishBotAdminSummary(new WishBotQueueCounts(0, 0, 0), 0, 0, 0));
         BotAccount.GetAsync(Arg.Any<CancellationToken>())
-            .Returns(new BotAccountStateDto(false, BotAccountStatus.None, null, null, null, null, null, false, null));
+            .Returns(new BotAccountStateDto(false, BotAccountStatus.None, null, null, null, null, null, false, null, BotAccountRenewalStateDto.Empty(false), []));
 
         LegalContent.GetAvailabilityAsync(Arg.Any<CancellationToken>())
             .Returns(new LegalDocumentAvailability(ImprintAvailable: false, PrivacyAvailable: false));
@@ -371,6 +378,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.AddScoped(_ => WishRewards);
             services.AddScoped(_ => BotAccount);
             services.AddScoped(_ => WishBot);
+            services.AddScoped(_ => BotAccountRenewal);
 
             // Load-bearing, and not obvious: RequestDelegateFactory resolves a handler's injected
             // services *before* it runs the endpoint filter pipeline. A request the filter is about
@@ -413,6 +421,19 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         {
             builder.UseSetting("BotAccount:Enabled", "true");
             builder.UseSetting("BotAccount:TokenPublicKey", BotAccountPublicKey.Value);
+        });
+
+    /// <summary>
+    /// The same factory with all three switches of the renewal on (<c>Wishes:Enabled</c> is on in this factory anyway),
+    /// <paramref name="configure"/> applied on top, e.g. a rate-limit budget or one switch turned off again.
+    /// </summary>
+    public WebApplicationFactory<Program> WithBotAccountRenewalEnabled(Action<IWebHostBuilder>? configure = null) =>
+        WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("BotAccount:Enabled", "true");
+            builder.UseSetting("BotAccount:TokenPublicKey", BotAccountPublicKey.Value);
+            builder.UseSetting("BotAccount:Renewal:Enabled", "true");
+            configure?.Invoke(builder);
         });
 
     private static IChannelEmoteSetObservationService CreateDefaultObservationService()

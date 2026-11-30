@@ -300,10 +300,14 @@ internal static class ApiErrorCodes
 
     // The bot account (#487, plan 2.10), admin routes under /api/admin/bot-account.
     // 404 from PUT /token while BotAccount:Enabled is false, after the admin filter. The read, the token delete and the
-    // kill switch stay reachable with the switch off (emergency stop and rollback).
+    // kill switch stay reachable with the switch off (emergency stop and rollback). Since PR 3 also from POST /renew and
+    // PUT /renewer-secret unless all three switches (Wishes:Enabled, BotAccount:Enabled, BotAccount:Renewal:Enabled) are
+    // on; DELETE /renewer-secret stays reachable.
     public const string BotAccountDisabled = "bot_account_disabled";
     // 400 from PUT /token: not three base64url segments, no JSON payload, or no numeric exp.
     public const string BotAccountTokenMalformed = "bot_account_token_malformed";
     // 400 from PUT /token: the token's exp is not in the future.
     public const string BotAccountTokenExpired = "bot_account_token_expired";
+    // 400 from PUT /renewer-secret: not 32 bytes as unpadded base64url (43 characters).
+    public const string BotAccountRenewerSecretMalformed = "bot_account_renewer_secret_malformed";
 }

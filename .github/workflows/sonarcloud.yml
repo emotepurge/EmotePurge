@@ -130,6 +130,13 @@ jobs:
       # price is the same: the gate never reports missing coverage for this file, so testable logic
       # must not move into it.
       #
+      # src/EmotePurge.BotAccountRenewer/Browser/** and that project's Program.cs have been in the list since
+      # 2026-11-28 (#487), for the same reason as the two TwitchLib transports: Browser/ holds only the code that drives
+      # Playwright (the login driver, the CDP attach of the helper, the self-check), which is verified live against a
+      # real browser, not against fakes (Rule 16). Every decision it relies on lives outside that folder and is measured
+      # (RenewalPageClassifier, RenewerBrowserPolicy, TwitchSessionCookieSet, the cookie store, the tick). The price is
+      # the same as above: logic that moves into Browser/ is never reported uncovered, so it must not move there.
+      #
       # docs/superpowers/prototypes/** is excluded from sonar.exclusions since the "comprehensive"
       # profile switch (2026-09-15, see DECISIONS): these are throwaway HTML prototypes kept only
       # as a record cited by DECISIONS entries (e.g. the distribution-band comparison), never
@@ -212,7 +219,7 @@ jobs:
           /d:sonar.cs.opencover.reportsPaths="**/TestResults/**/coverage.opencover.xml"
           /d:sonar.javascript.lcov.reportPaths="web/coverage/web/lcov.info"
           /d:sonar.exclusions="**/Migrations/**,src/EmotePurge.Api/wwwroot/**,web/dist/**,**/node_modules/**,docs/superpowers/prototypes/**"
-          /d:sonar.coverage.exclusions="web/e2e/**,**/Migrations/**,scripts/**,src/EmotePurge.Worker/TwitchChatManager.cs,src/EmotePurge.Worker/TwitchConnectionWatchdog.cs,src/EmotePurge.Worker/Program.cs"
+          /d:sonar.coverage.exclusions="web/e2e/**,**/Migrations/**,scripts/**,src/EmotePurge.Worker/TwitchChatManager.cs,src/EmotePurge.Worker/TwitchConnectionWatchdog.cs,src/EmotePurge.Worker/Program.cs,src/EmotePurge.BotAccountRenewer/Browser/**,src/EmotePurge.BotAccountRenewer/Program.cs"
           /d:sonar.qualitygate.wait=true
           /d:sonar.issue.ignore.multicriteria=e1,e2,e3,e4,e5,e6,e7,e8,e9
           /d:sonar.issue.ignore.multicriteria.e1.ruleKey="javascript:S4036"

@@ -111,4 +111,11 @@ public static class BotAccountErrorCodes
 
     /// <summary>7TV answered the verification with a real 401 or a 7TV-shaped 403: the token opens no session.</summary>
     public const string TokenUnauthorized = "token_unauthorized";
+
+    /// <summary>
+    /// A verification of a renewed token answered for another 7TV account than the one the row is bound to (plan #487
+    /// 2.13, PR-1 review): the swap checked only the JWT's <c>sub</c>, the worker's <c>users.me</c> is the account 7TV
+    /// itself names. Stays until an admin sets or deletes the token.
+    /// </summary>
+    public const string IdentityMismatch = "identity_mismatch";
 }

@@ -65,7 +65,8 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     // Same container, different database — for tests that need a schema state other than
     // "fully migrated" (e.g. PendingMigrationGuardTests). The database must already exist.
-    public AppDbContext CreateDbContext(string databaseName)
+    // Optional interceptors as in the overload above.
+    public AppDbContext CreateDbContext(string databaseName, params IInterceptor[] interceptors)
     {
         var connectionString = new Npgsql.NpgsqlConnectionStringBuilder(_container.GetConnectionString())
         {
@@ -74,6 +75,7 @@ public sealed class PostgresFixture : IAsyncLifetime
 
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql(connectionString)
+            .AddInterceptors(interceptors)
             .Options;
 
         return new AppDbContext(options);

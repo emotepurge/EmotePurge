@@ -224,6 +224,20 @@ builder.Services.AddRateLimiter(options =>
     // counter, so neither monitor can exhaust the other's budget.
     AddFixedWindowPolicy(RateLimitPolicyNames.PublicChannelHealth, rateLimits.PublicChannelHealth);
 
+    // GET /api/health/bot-account (#487, spec 18.7): anonymous and IP-partitioned like the two above, its own counter.
+    AddFixedWindowPolicy(RateLimitPolicyNames.PublicBotAccountHealth, rateLimits.PublicBotAccountHealth);
+
+    // The renewer's machine route (#487, spec 18.5, Revision 5 S5-1): this limiter runs before every endpoint filter, so
+    // one shared bucket could be emptied by unauthenticated traffic. The partitioner puts a request carrying the current
+    // secret (a constant-time hash compare against the in-process holder) into a reserved bucket and everything else into
+    // a per-IP one. It sorts only; the filter and the check under the row lock authenticate.
+    options.AddPolicy(RateLimitPolicyNames.BotAccountRenewer, httpContext =>
+        RateLimitRejection.PartitionBotAccountRenewer(
+            httpContext,
+            httpContext.RequestServices.GetRequiredService<BotAccountRenewerSecretHolder>(),
+            rateLimits.BotAccountRenewer,
+            rateLimits.BotAccountRenewerUnauthenticated));
+
     // GET /api/legal/availability and GET /api/legal/{kind}/{language} (issue #247): anonymous and
     // IP-partitioned like PublicHealth above, but its own policy — see RateLimitPolicyNames.PublicLegal
     // for why the two must not share a counter (Codex Sol review of #247, P2).
@@ -450,6 +464,7 @@ app.MapEmoteTagEndpoints();
 app.MapWishEndpoints();
 app.MapAuthEndpoints();
 app.MapWorkerHealthEndpoints();
+app.MapBotAccountRenewalEndpoints();
 app.MapAdminEndpoints();
 app.MapLiveEndpoints();
 app.MapSevenTvEndpoints();
@@ -469,6 +484,15 @@ await using (var migrationScope = app.Services.CreateAsyncScope())
 {
     await migrationScope.ServiceProvider.GetRequiredService<IPendingMigrationGuard>()
         .EnsureNoPendingMigrationsAsync();
+}
+
+// The renewer's secret hash into the in-process holder the machine route's partitioner reads (#487, spec 18.5): loaded
+// once here, after the migration guard, and kept current by every set and revoke. Only while the route can answer at all.
+if (BotAccountRenewalPolicy.SwitchesOn(
+        app.Services.GetRequiredService<WishOptions>().Enabled, app.Services.GetRequiredService<BotAccountOptions>()))
+{
+    await using var renewalScope = app.Services.CreateAsyncScope();
+    await renewalScope.ServiceProvider.GetRequiredService<IBotAccountRenewalService>().RefreshSecretHolderAsync();
 }
 
 await app.RunAsync();

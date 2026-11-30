@@ -195,7 +195,8 @@ public class AdminBotAccountEndpointTests : IClassFixture<ApiFactory>
     {
         var expires = new DateTime(2026, 12, 20, 8, 0, 0, DateTimeKind.Utc);
         _factory.BotAccount.GetAsync(Arg.Any<CancellationToken>()).Returns(new BotAccountStateDto(
-            true, BotAccountStatus.Valid, expires, 25, "01BOT", expires.AddDays(-25), null, true, expires.AddDays(-26)));
+            true, BotAccountStatus.Valid, expires, 25, "01BOT", expires.AddDays(-25), null, true, expires.AddDays(-26),
+            BotAccountRenewalStateDto.Empty(false), []));
         _factory.WishBot.GetAdminSummaryAsync(Arg.Any<CancellationToken>())
             .Returns(new WishBotAdminSummary(new WishBotQueueCounts(3, 2, 1), BotChannels: 4, SuspendedChannels: 1, OpenRepairChecks: 5));
 
@@ -204,8 +205,8 @@ public class AdminBotAccountEndpointTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var root = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
         Assert.Equal(
-            ["botSevenTvUserId", "expiresAtUtc", "expiresInDays", "killSwitch", "lastErrorCode", "lastVerifiedAtUtc",
-                "pausedUntilUtc", "status", "tokenPresent", "wishes"],
+            ["alertReasons", "botSevenTvUserId", "expiresAtUtc", "expiresInDays", "killSwitch", "lastErrorCode", "lastVerifiedAtUtc",
+                "pausedUntilUtc", "renewal", "status", "tokenPresent", "wishes"],
             root.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         Assert.True(root.GetProperty("tokenPresent").GetBoolean());
         Assert.Equal("valid", root.GetProperty("status").GetString());

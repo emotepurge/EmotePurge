@@ -38,10 +38,10 @@ function lookup(bundle: unknown, key: string): unknown {
 }
 
 describe('audit action tables', () => {
-  it('names all fifty-eight AuditActions constants', () => {
+  it('names all sixty-three AuditActions constants', () => {
     // A gap here is the whole point of the lookup: a newly added backend action must show up as a
     // missing entry rather than as a silently generated key.
-    expect(Object.keys(ACTION_KEYS)).toHaveLength(58);
+    expect(Object.keys(ACTION_KEYS)).toHaveLength(63);
   });
 
   it('names the thirty-one wish actions, all channel-scoped', () => {
@@ -59,7 +59,7 @@ describe('audit action tables', () => {
     expect(CHANNEL_SCOPED_ACTIONS).not.toContain('user.revokeSessions');
     expect(CHANNEL_SCOPED_ACTIONS).not.toContain('user.invalidateRoleCache');
     expect(CHANNEL_SCOPED_ACTIONS).not.toContain('user.delete');
-    expect(CHANNELLESS_ACTIONS.size).toBe(7);
+    expect(CHANNELLESS_ACTIONS.size).toBe(12);
   });
 
   it.each(Object.entries(ACTION_KEYS))('translates %s in both locales', (_action, key) => {

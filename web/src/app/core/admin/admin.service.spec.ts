@@ -702,4 +702,27 @@ describe('AdminService', () => {
     expect(req.request.body).toEqual({ enabled: true });
     req.flush(null, { status: 204, statusText: 'No Content' });
   });
+
+  it('renewBotAccount POSTs the renew route without a body', () => {
+    service.renewBotAccount().subscribe();
+    const req = httpMock.expectOne('/api/admin/bot-account/renew');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toBeNull();
+    req.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('setBotAccountRenewerSecret PUTs the secret in the body, not in the URL', () => {
+    service.setBotAccountRenewerSecret('s3cret').subscribe();
+    const req = httpMock.expectOne('/api/admin/bot-account/renewer-secret');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({ secret: 's3cret' });
+    req.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('deleteBotAccountRenewerSecret DELETEs the secret route', () => {
+    service.deleteBotAccountRenewerSecret().subscribe();
+    const req = httpMock.expectOne('/api/admin/bot-account/renewer-secret');
+    expect(req.request.method).toBe('DELETE');
+    req.flush(null, { status: 204, statusText: 'No Content' });
+  });
 });

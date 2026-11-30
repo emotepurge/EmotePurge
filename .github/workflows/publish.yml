@@ -10,7 +10,9 @@ name: Publish Docker images
 # (see docs/DECISIONS.md, 2026-09-06 — "Das Quality Gate bekommt Zähne").
 # The publish job stays PR-free through its own if: — no image is ever built from a pull request
 # (optional branches for risky work get CI without changing the trunk-based flow, Review 2026-07-29,
-# S3-37). Which of the two images it builds is decided per push by the `changes` job below.
+# S3-37). Which of the images it builds is decided per push by the `changes` job below.
+# The monthly schedule rebuilds only the bot account renewer image (spec 18.6): it carries a browser whose system
+# libraries age even when no code changes; the Playwright version itself moves only through its own Dependabot PR.
 on:
   push:
     branches: [main]
@@ -19,6 +21,8 @@ on:
       - "docs/**"
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "23 4 1 * *"
   workflow_dispatch:
 
 env:
@@ -99,19 +103,22 @@ jobs:
           path: web/playwright-report/
           retention-days: 7
 
-  # Decides which of the two images the push can actually have changed (#129). Both Dockerfiles
-  # copy `src/` only (S4-17) — the Api one plus `web/` — so `web/**` and `src/EmotePurge.Api/**`
+  # Decides which of the images the push can actually have changed (#129). The Api and Worker
+  # Dockerfiles copy `src/` only (S4-17) — the Api one plus `web/` — so `web/**` and `src/EmotePurge.Api/**`
   # provably cannot alter what `dotnet publish EmotePurge.Worker.csproj` emits, and `tests/**`,
-  # `docs/**` and Markdown reach neither image. Without this, every non-docs push republished
-  # `emotepurge-worker:latest` under a fresh digest (nothing here is cached, so two runs of the
+  # `docs/**` and Markdown reach neither image. The renewer's Dockerfile copies only
+  # `src/EmotePurge.Core/` and `src/EmotePurge.BotAccountRenewer/` (#487), so Infrastructure, Api,
+  # Worker and web cannot reach it, and its own folder reaches neither of the other two. Without
+  # this, every non-docs push republished `emotepurge-worker:latest` under a fresh digest (nothing here is cached, so two runs of the
   # same tree differ), and because docker-compose.prod.yml pins `:latest` without a pull_policy,
   # the next Portainer redeploy restarted the worker for nothing — losing the time anchor of a
   # running observation (#117) and up to 30s of buffered counting while #122 is open.
   #
   # The classification is an allowlist of what is safe to SKIP, not a list of what to build:
-  # anything unrecognised (EmotePurge.Core, EmotePurge.Infrastructure, .dockerignore, .github/**,
-  # a new top-level file) falls through to building both. A path added later is therefore
-  # over-built, never silently skipped — the failure mode that matters is prod running a stale
+  # anything unrecognised (EmotePurge.Core, .dockerignore, .github/**, a new top-level file) falls
+  # through to building all three; EmotePurge.Infrastructure builds the Api and the Worker. A
+  # scheduled run builds only the renewer. A path added later is therefore over-built, never
+  # silently skipped — the failure mode that matters is prod running a stale
   # worker.
   changes:
     if: github.event_name != 'pull_request'
@@ -140,7 +147,15 @@ jobs:
 
           build_api=true
           build_worker=true
+          build_renewer=true
           reason="fail-safe default (no usable diff base)"
+
+          # The monthly rebuild is for the renewer's browser and system libraries only (spec 18.6).
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            build_api=false
+            build_worker=false
+            reason="monthly schedule (renewer only)"
+          fi
 
           # workflow_dispatch has no before-SHA, and a push can carry the all-zero one (branch
           # created, or force-pushed over a deleted history). Both keep the default above: an
@@ -158,17 +173,24 @@ jobs:
 
             build_api=false
             build_worker=false
+            build_renewer=false
             while IFS= read -r file; do
               [ -n "$file" ] || continue
               case "$file" in
                 web/*|src/EmotePurge.Api/*) build_api=true ;;
                 src/EmotePurge.Worker/*) build_worker=true ;;
-                # Copied into neither image; docs/** and *.md only ever arrive mixed into a code
+                src/EmotePurge.BotAccountRenewer/*) build_renewer=true ;;
+                src/EmotePurge.Infrastructure/*)
+                  build_api=true
+                  build_worker=true
+                  ;;
+                # Copied into no image; docs/** and *.md only ever arrive mixed into a code
                 # push, since paths-ignore already drops the pure ones before the workflow starts.
                 tests/*|docs/*|*.md) ;;
                 *)
                   build_api=true
                   build_worker=true
+                  build_renewer=true
                   ;;
               esac
             done <<< "$changed"
@@ -188,6 +210,12 @@ jobs:
             fi
             entries="${entries}"'{"image":"emotepurge-worker","dockerfile":"src/EmotePurge.Worker/Dockerfile"}'
           fi
+          if [ "$build_renewer" = true ]; then
+            if [ -n "$entries" ]; then
+              entries="${entries},"
+            fi
+            entries="${entries}"'{"image":"emotepurge-bot-account-renewer","dockerfile":"src/EmotePurge.BotAccountRenewer/Dockerfile"}'
+          fi
 
           if [ -n "$entries" ]; then
             any=true
@@ -206,6 +234,7 @@ jobs:
             echo "- Basis: \`${reason}\`"
             echo "- \`emotepurge-api\`: **${build_api}**"
             echo "- \`emotepurge-worker\`: **${build_worker}**"
+            echo "- \`emotepurge-bot-account-renewer\`: **${build_renewer}**"
           } >> "$GITHUB_STEP_SUMMARY"
 
   publish:

@@ -46,8 +46,11 @@ updates:
         # CI, because the transport (line-splice handling, NoReconnectionPolicy, which Shared Chat
         # tags stay in UndocumentedTags) is verified live, not by the suites. Kept out of the group
         # so it arrives as its own PR and a reviewer cannot wave it through with the rest.
+        # Microsoft.Playwright likewise (spec 18.6): a bump changes the renewer's browser build and needs a live short
+        # run of the renewer before it ships, so it arrives as its own PR too.
         exclude-patterns:
           - "TwitchLib.*"
+          - "Microsoft.Playwright"
     open-pull-requests-limit: 5
     # Microsoft.AspNetCore.OpenApi 10.x is pinned to the Microsoft.OpenApi 2.x line: the code that
     # ASP.NET Core 10 generates for AddOpenApi() assigns to IOpenApiMediaType.Example, which 3.x
