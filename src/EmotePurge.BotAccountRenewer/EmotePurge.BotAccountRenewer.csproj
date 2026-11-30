@@ -9,7 +9,7 @@
   <!-- Spec 18.6 / AK110: Core and Playwright only. No Infrastructure (no database, no Redis, no token key), no Api.
        tests/EmotePurge.BotAccountRenewer.Tests pins this with a structure test. -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.14" />
     <!-- Pinned to the line gate G0b probed (Playwright 1.63.0, Chromium 153, headless shell 1243). A bump changes the
          browser and needs a live short run (spec 18.6), so Dependabot raises it as its own PR. -->
