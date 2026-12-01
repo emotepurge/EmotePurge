@@ -34,6 +34,8 @@ Grundlage: Spec `docs/superpowers/specs/2026-11-17-wunsch-emotes-spec.md`, Absch
 | Original über `incoming.json` zurückgelegt | „Jetzt erneuern“ erfolgreich → Telegram „up“ |
 | Uptime-Monitor gestoppt (unabhängiger Heartbeat) | healthchecks.io-Mail und Entwarnung kamen an |
 
+Während aller Stufe-0-Prüfungen war die Pilotliste leer und in keinem Kanal der Bot-Modus aktiv (Admin-Seite: „Kanäle mit Bot 0“). Die erste und einzige Aktivierung erfolgte um 20:10 MEZ, nach Stufe 0 und nachdem die Pilotliste gesetzt war.
+
 Hinweis fürs Runbook: `incoming.json` wird nur zu Beginn eines Ticks (alle 5 min) übernommen, nachdem sie mindestens
 1 min unverändert lag. Erst auf die Logzeile „Incoming session file adopted as the active one.“ warten, dann „Jetzt erneuern“
 drücken, sonst läuft der Durchgang noch mit der alten Sitzung.
@@ -47,7 +49,7 @@ drücken, sonst läuft der Durchgang noch mit der alten Sitzung.
 - Erster echter Wunsch: Kanalpunkte-Einlösung mit 7TV-Link, freigegeben, der Bot hat das Emote um 20:12 MEZ hinzugefügt.
   Die Karte zeigt aktiv, Probezeit, 7 Tage Laufzeit, „Bot entfernt zum Ablauf“.
 - Spec Punkt 9 damit erfüllt (Live-Proben AK86 bis AK91 in `docs/nachtlaeufe/live-487-probe-2026-11-24.md`, AK108 in
-  `docs/nachtlaeufe/probe-488-ak97-2026-11-29.md`, AK116 in `docs/nachtlaeufe/live-487-renewal-probe-2026-11-28.md`).
+  `docs/nachtlaeufe/probe-488-ak97-2026-11-29.md`, AK116 in `docs/nachtlaeufe/live-487-renewal-probe-2026-11-28.md` und `docs/nachtlaeufe/live-487-renewal-2026-11-28.md`, Fall 2 und Teil 2, R4 bis R7).
 
 ## Offen
 

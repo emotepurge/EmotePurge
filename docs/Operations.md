@@ -2389,7 +2389,7 @@ the session, only the SHA-256 hash of the machine secret. That is why the order 
 **1. Choose the host.** A machine **outside** the internet-facing server: a home server, a NAS, a small VM. It needs
 Docker, outbound internet and nothing else; the api is only called outbound over https. The host must not be the machine
 that runs the stack, and not a CI runner. Do not publish the renewer's data volume or the container to the network. Keep the data directory and the secret file out of
-any backup that leaves the host.
+any backup that leaves the host. The staging file (step 3, item 5) and the helper's export file must likewise live where no backup or sync picks them up: deleting a file afterwards does not remove a copy a backup already took.
 
 **2. Isolation.** The shipped container settings are the minimum, and an example compose service (adjust paths and the
 address) is:
