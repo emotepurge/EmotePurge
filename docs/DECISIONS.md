@@ -10,6 +10,16 @@ Zwei Dinge sind beim Verschieben hinzugekommen, beide außerhalb des historische
 
 ---
 
+### 2026-12-05 — Wish bot mode: end path closed with a 2-day wish, pilot list opened to every channel
+
+**Betrifft:** `docs/superpowers/specs/2026-11-17-wunsch-emotes-spec.md` (section 12, points 10 and 11) · `docs/nachtlaeufe/live-rollout-bot-2026-12-01.md` · `docs/Operations.md` ("Bot account", "Pilot list") · `Wishes:PilotChannelIds` (`WISHES_PILOT_CHANNEL_IDS`) · `ChannelWishSettings.BotModeActivatedByTwitchUserId` · `ChannelWishSettings.BotModeActivatedByLogin`
+
+No code or migration change; this records two operator decisions of the bot mode rollout.
+
+- *Spec point 10 is closed with a 2-day wish instead of the 7-day wish.* The spec asked for a 7-day wish to be observed until it ends. A second test wish with a 2-day duration, created on the evening of 2026-12-01 in the pilot channel, was removed from the set by the bot at its expiry and now shows under "Ended". The exact times are not recorded. Reasoning: the end path (expiry, bot removal, ended) is the same code path regardless of the duration, so waiting for the 7-day wish adds no new evidence. The 7-day wish keeps running as an additional observation (expected end around 2026-12-08); it is no longer a gate.
+- *The pilot list is opened with `WISHES_PILOT_CHANNEL_IDS=*`* (set on prod 2026-12-05, redeployed, no migration, no image change). Checked: the read route for a channel that was never on the list answers `available`, `listed` and `canActivate` as true, so bot mode is open to all channels. The list stays as the release gate and the per-channel kill path (`not_listed` suspension); an operator can narrow it again at any time.
+- *The privacy policy names the activator data* (Twitch user id and login name stored until bot mode is switched off, replaced by a placeholder on account deletion); the text was extended and verified on the same day.
+
 ### 2026-11-29 — Bot activation in the browser: editor as arbiter participant, the mutation sends one permission, five editor states, read-only recovery (#488)
 
 **Betrifft:** `web/src/app/core/seven-tv/seven-tv-run-arbiter.ts` · `web/src/app/core/seven-tv/seven-tv-editor.service.ts` · `web/src/app/core/wishes/` · `web/src/app/features/wishes/` · `web/src/app/shared/ui/` · `docs/plans/Plan-488-Wunsch-Emotes-Bot-Frontend.md` · `docs/superpowers/specs/2026-11-17-wunsch-emotes-spec.md`

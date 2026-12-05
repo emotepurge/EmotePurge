@@ -2205,7 +2205,11 @@ On `/admin/bot-account` (global admins only; the page reads `/api/admin/bot-acco
 `*` for every channel. Empty entries are ignored, `*` wins over ids beside it, any other non-numeric entry stops the
 start with a message naming the key. **Empty means no channel** except those activated by a global admin (by Twitch
 id, never by login). The list is checked when a channel activates **and before every write of the bot**: a channel
-that leaves the list is suspended with `not_listed` at the next pass and falls back to the manual flow.
+that leaves the list is suspended with `not_listed` at the next pass and falls back to the manual flow. The list is a
+release gate, not a permanent allowlist: the reference deployment has run with `*` (every channel) since 2026-12-05.
+Activating the bot mode stores the activating user's Twitch user id and login name
+(`ChannelWishSettings.BotModeActivatedByTwitchUserId` and `BotModeActivatedByLogin`) until the mode is switched off;
+account deletion replaces both with a placeholder. An operator's privacy policy has to name this.
 
 ### Turning the bot mode on
 
