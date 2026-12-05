@@ -58,16 +58,23 @@ Die Spec verlangt, einen Wunsch mit 7 Tagen Laufzeit bis zu seinem Ende zu beoba
 Pilotkanal angelegt; der Bot hat das Emote zum Ablauf selbstständig aus dem Set entfernt, und die Wunschkarte steht jetzt
 unter „Beendet“. Die genauen Zeitpunkte von Anlegen und Entfernen sind nicht protokolliert (Zeitpunkte nicht protokolliert).
 
-Begründung der Abweichung: Der Endweg (Ablauf, Bot-Entfernung, beendet) ist derselbe Codepfad, unabhängig von der Dauer.
-Das Warten auf den 7-Tage-Wunsch brächte keinen neuen Nachweis. Der 7-Tage-Wunsch vom 2026-12-01 läuft weiter und endet
-voraussichtlich um den 2026-12-08; er ist eine zusätzliche Beobachtung, keine Bedingung mehr. Spec Punkt 10 gilt damit als
-erfüllt.
+Das ist ein **Verzicht des Betreibers auf die Bedingung „7 Tage“** aus der Abschlussliste der Spec (Abschnitt 12, Punkt 10),
+keine gleichwertige Abdeckung. Die Spec selbst bleibt unverändert; der Verzicht steht hier und in DECISIONS (2026-12-05).
+
+- **Belegt:** automatische Entfernung durch den Bot zum Ablauf; die Karte steht unter „Beendet“.
+- **Nicht belegt:** ein volles 7-Tage-Nutzungsfenster. Bei eingeschaltetem Schutz beginnt das Bewertungsfenster beim
+  späteren von Wunschstart und sieben Tagen vor der Bewertung (Spec E4, E5); ein 7-Tage-Wunsch prüft also ein anderes
+  Fenster und Mittel, und eine andere Zähllücke könnte zu „vorgelegt“ statt zur Entfernung führen.
+- Der 7-Tage-Wunsch vom 2026-12-01 läuft weiter und endet voraussichtlich um den 2026-12-08; er ist eine zusätzliche
+  Beobachtung, keine Bedingung mehr.
 
 ## Pilotliste geöffnet und Datenschutztext (2026-12-05)
 
 - Der Betreiber hat `WISHES_PILOT_CHANNEL_IDS=*` auf Prod gesetzt und neu ausgerollt (keine Migration, kein neues Image).
   Geprüft: `GET /api/channels/<anderer Kanal>/wishes/bot` für einen Kanal, der nie auf der Pilotliste stand, liefert
-  `available: true`, `listed: true`, `canActivate: true`. Der Bot-Modus steht damit allen Kanälen offen.
+  `available: true`, `listed: true`, `canActivate: true`. Das ist **API-seitig geprüft**; der Worker liest dieselbe
+  Stack-Variable (`Wishes__PilotChannelIds` in Api und Worker) und der Stack wurde neu ausgerollt, eine Aktivierung
+  außerhalb der bisherigen Liste steht aber noch aus. Der Bot-Modus ist damit für alle Kanäle freigegeben.
 - Die Datenschutzerklärung (de/en, Betreibertext außerhalb dieses Repos) nennt jetzt, dass die Aktivierung des Bot-Modus
   die Twitch-Nutzer-ID und den Login-Namen der aktivierenden Person speichert
   (`ChannelWishSettings.BotModeActivatedByTwitchUserId`, `BotModeActivatedByLogin`), bis der Bot-Modus ausgeschaltet wird;
@@ -80,5 +87,6 @@ beschreiben den Bot-Modus nicht als Pilot und blieben unverändert.
 
 ## Offen
 
-Nichts aus Spec Abschnitt 12. Der 7-Tage-Wunsch endet voraussichtlich um den 2026-12-08; ein abweichendes Ergebnis wäre
-ein neuer Befund, kein Gate.
+Aus Spec Abschnitt 12 nichts mehr (Punkt 10 per Verzicht, s. oben). Als Beobachtung: der 7-Tage-Wunsch (Ende um den
+2026-12-08, ein abweichendes Ergebnis wäre ein neuer Befund, kein Gate) und die erste Aktivierung außerhalb der bisherigen
+Liste (Worker-Seite der offenen Pilotliste).
