@@ -10,6 +10,16 @@ Zwei Dinge sind beim Verschieben hinzugekommen, beide außerhalb des historische
 
 ---
 
+### 2026-12-05 — Wish bot mode: end path closed with a 2-day wish, pilot list opened to every channel
+
+**Betrifft:** `docs/superpowers/specs/2026-11-17-wunsch-emotes-spec.md` (section 12, points 10 and 11) · `docs/nachtlaeufe/live-rollout-bot-2026-12-01.md` · `docs/Operations.md` ("Bot account", "Pilot list") · `Wishes:PilotChannelIds` (`WISHES_PILOT_CHANNEL_IDS`) · `ChannelWishSettings.BotModeActivatedByTwitchUserId` · `ChannelWishSettings.BotModeActivatedByLogin`
+
+No code or migration change; this records two operator decisions of the bot mode rollout.
+
+- *Spec point 10 is closed by an operator waiver of the 7-day gate, not by equivalent coverage.* The spec (section 12, point 10) asked for a 7-day wish to be observed until it ends. The operator decided on 2026-12-05 to count a second test wish with a 2-day duration instead. It was created on the evening of 2026-12-01 in the pilot channel, removed from the set by the bot at its expiry, and now shows under "Ended"; the exact times are not recorded. *Proven:* automatic removal by the bot at expiry and the card under "Ended". *Not proven:* a full 7-day usage window. With usage protection on, the evaluation window starts at the later of the wish start and seven days before the evaluation (spec E4 and E5), so a 7-day wish exercises a different window and average, and a different tracking gap could end in "presented" instead of a removal. The 7-day wish from 2026-12-01 keeps running as an observation (expected end around 2026-12-08); it is no longer a gate. The spec itself is unchanged; the waiver is recorded here and in the rollout protocol.
+- *The pilot list is opened with `WISHES_PILOT_CHANNEL_IDS=*`* (set on prod 2026-12-05, redeployed, no migration, no image change). Checked on the api side: the read route for a channel that was never on the list answers `available`, `listed` and `canActivate` as true; the worker reads the same stack variable, but an activation outside the former list is still to come. The list stays as the release gate: narrowing it suspends channels with `not_listed` at the next pass, **except** channels whose activator is a global admin by Twitch id (spec E8); those stay covered and have to be switched off explicitly.
+- *The privacy policy names the activator data* (Twitch user id and login name stored until bot mode is switched off, replaced by a placeholder on account deletion); the text was extended and verified on the same day.
+
 ### 2026-11-29 — Bot activation in the browser: editor as arbiter participant, the mutation sends one permission, five editor states, read-only recovery (#488)
 
 **Betrifft:** `web/src/app/core/seven-tv/seven-tv-run-arbiter.ts` · `web/src/app/core/seven-tv/seven-tv-editor.service.ts` · `web/src/app/core/wishes/` · `web/src/app/features/wishes/` · `web/src/app/shared/ui/` · `docs/plans/Plan-488-Wunsch-Emotes-Bot-Frontend.md` · `docs/superpowers/specs/2026-11-17-wunsch-emotes-spec.md`
