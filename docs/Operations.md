@@ -2207,9 +2207,16 @@ start with a message naming the key. **Empty means no channel** except those act
 id, never by login). The list is checked when a channel activates **and before every write of the bot**: a channel
 that leaves the list is suspended with `not_listed` at the next pass and falls back to the manual flow. The list is a
 release gate, not a permanent allowlist: the reference deployment has run with `*` (every channel) since 2026-12-05.
-Activating the bot mode stores the activating user's Twitch user id and login name
-(`ChannelWishSettings.BotModeActivatedByTwitchUserId` and `BotModeActivatedByLogin`) until the mode is switched off;
-account deletion replaces both with a placeholder. An operator's privacy policy has to name this.
+One exception to the suspension: a channel whose activator is a global admin **by Twitch id** stays covered when it
+leaves the list, so narrowing the list does not stop the bot there; switch such a channel off explicitly
+(`DELETE …/wishes/bot`).
+
+Two records hold the activator's identity, with different lifetimes. The settings snapshot
+(`ChannelWishSettings.BotModeActivatedByTwitchUserId` and `BotModeActivatedByLogin`) is cleared when the mode is
+switched off; account deletion replaces it with a placeholder. Separately, the `wish.botActivate` audit entry stores
+the activator's Twitch id and login and **survives deactivation**: it follows the normal audit retention (365 days, see
+the retention table) and, on account deletion, is pseudonymised to the `deleted-user` marker like every audit entry of
+that actor. An operator's privacy policy has to name both.
 
 ### Turning the bot mode on
 
