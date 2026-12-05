@@ -2388,7 +2388,8 @@ the session, only the SHA-256 hash of the machine secret. That is why the order 
 
 **1. Choose the host.** A machine **outside** the internet-facing server: a home server, a NAS, a small VM. It needs
 Docker, outbound internet and nothing else; the api is only called outbound over https. The host must not be the machine
-that runs the stack, and not a CI runner. Do not publish the renewer's data volume or the container to the network.
+that runs the stack, and not a CI runner. Do not publish the renewer's data volume or the container to the network. Keep the data directory and the secret file out of
+any backup that leaves the host. The staging file (step 3, item 5) and the helper's export file must likewise live where no backup or sync picks them up: deleting a file afterwards does not remove a copy a backup already took.
 
 **2. Isolation.** The shipped container settings are the minimum, and an example compose service (adjust paths and the
 address) is:
@@ -2436,7 +2437,8 @@ The seccomp profile is Playwright's published profile plus `chroot`; it is what 
 root file system, an empty browser environment, WebRTC UDP closed and a 1 GB memory limit (a run peaks at roughly 500 to 700 MB). The
 image rebuilds monthly; a Playwright upgrade is its own Dependabot pull request and needs a short live run (the
 `self-check` mode of the image reports whether the sandbox, the user namespace and seccomp are active, and whether a
-host off the browser's host list fails at the resolver).
+host off the browser's host list fails at the resolver). If the host firewall drops private destinations, the LAN resolver
+is unreachable from the container: give it public DNS resolvers (`dns:` in the compose service).
 
 **3. Win the cookie file with the helper.** The image never performs a password login. The helper only **attaches** to a
 browser you started by hand, on a machine you are sitting at (not the renewer host):
@@ -2480,7 +2482,11 @@ recreate it). Until then it keeps sending the old value, gets 401 and the "renew
 
 **5. Order of switching on.** Images of api and worker with the renewal code (no migration beyond the K4 migration),
 `BOT_ACCOUNT_RENEWAL_ENABLED=true` on the api, the secret on the page, the cookie file at the renewer, then the
-container with `BotAccountRenewer__Enabled=true`. Use "Renew now" on the admin page as the first trial run; the page
+container with `BotAccountRenewer__Enabled=true`. `BOT_ACCOUNT_ENABLED` needs both keys of the pair (public on the api, private
+on the worker; see [Generating the key pair](#generating-the-key-pair)), or the start aborts. **The first token is set by hand** on
+the admin page (`PUT /token`): "Renew now" stays disabled while no token is stored. The renewer adopts `incoming.json` only at the
+start of a tick (every 5 minutes) after it has been unchanged for at least a minute; wait for the log line "Incoming session file
+adopted as the active one." before pressing "Renew now", otherwise the run still uses the old session. Use "Renew now" on the admin page as the first trial run; the page
 shows the run, the result code and the session state (`valid`, `malformed`, `lost`). **Do not trigger a second "Renew now"
 right after a successful run** without need. `callback_without_token` is a transient outcome (the 7TV callback page
 produced no token) and is retried with the usual back-off; a persistent one points at the renewer's browser environment, for
