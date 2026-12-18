@@ -10,6 +10,15 @@ Zwei Dinge sind beim Verschieben hinzugekommen, beide außerhalb des historische
 
 ---
 
+### 2026-12-18 — npm version comes from `packageManager`, Docker and CI install it
+
+**Betrifft:** `web/package.json` · `web/package-lock.json` · `src/EmotePurge.Api/Dockerfile` · `.github/workflows/publish.yml` · `.github/workflows/sonarcloud.yml`
+
+The npm version in `web/package.json` (`packageManager`, currently 11.16.0) is the single source of truth. The Api Dockerfile web stage and both CI jobs that run `npm ci` now install exactly that version (`npm install -g npm@<version read from package.json>`) before installing dependencies, while Node stays on 22 (`web/.nvmrc`, `engines.node`). The lockfile must be written by npm 11.
+
+- *Why:* Node 22 bundles npm 10. A lockfile written by npm 11 failed `npm ci` under npm 10 (`Missing: chokidar@6.0.1 from lock file`), and the first fix (regenerating with npm 10) would have been undone by the next local `npm install` with npm 11, silently breaking the Docker build. Aligning the installers removes the mismatch instead of chasing the lockfile.
+- *Bumping npm:* change `packageManager`, regenerate the lockfile with that version, nothing else; Docker and CI follow.
+
 ### 2026-12-18 — 7TV editors may maintain emote tags
 
 **Betrifft:** `src/EmotePurge.Api/Endpoints/EmoteTagEndpoints.cs` · `tests/EmotePurge.Api.Tests/AuthFilterMatrixTests.cs` · `web/src/app/features/tags/tags-page.ts` · `web/src/app/features/tags/tags-page.html` · `web/src/app/features/usage-stats/usage-stats-page.ts` · `web/src/app/app.routes.ts` · `docs/Architectur.md`

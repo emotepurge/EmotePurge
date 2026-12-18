@@ -10,6 +10,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 FROM node:22 AS web-build
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
+# Node 22 bundles npm 10, but the lockfile is written by the npm named in package.json "packageManager"
+# (single source of truth); npm 10 rejects an npm 11 lockfile ("Missing: ... from lock file").
+RUN npm install -g "npm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
 RUN npm ci --ignore-scripts
 COPY web/ .
 RUN npm run build -- --configuration production
