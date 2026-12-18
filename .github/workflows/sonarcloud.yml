@@ -36,13 +36,13 @@ jobs:
           fetch-depth: 0
 
       - name: Setup JDK 21 (for the Sonar scanner)
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: zulu
           java-version: "21"
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           # Reads the SDK version from global.json (10.0.300) instead of duplicating it here — a bump
           # there therefore takes effect here automatically too.
@@ -52,11 +52,16 @@ jobs:
       # step, which must already exist by then — so bring up Node/npm here and run the
       # Angular test run BEFORE the .NET scanner steps, not after.
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: "npm"
           cache-dependency-path: web/package-lock.json
+
+      # Node 22 bundles npm 10; the lockfile is written by the npm in web/package.json "packageManager".
+      - name: Install pinned npm
+        run: npm install -g "npm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
+        working-directory: web
 
       - name: Install web dependencies
         run: npm ci --ignore-scripts
@@ -304,7 +309,7 @@ jobs:
       # scanners (e.g. CodeQL itself), should the repo also use those later.
       - name: Upload to GitHub Code Scanning
         if: ${{ !cancelled() && steps.sonar_end.conclusion != 'skipped' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
-        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: sonar.sarif
           category: sonarcloud
