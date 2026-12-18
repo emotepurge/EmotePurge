@@ -930,24 +930,32 @@ public class AuthFilterMatrixTests : IClassFixture<ApiFactory>
     }
 
     [Theory]
-    [InlineData("POST", "/api/channels/testchannel/tags")]
-    [InlineData("PATCH", "/api/channels/testchannel/tags/1")]
-    [InlineData("DELETE", "/api/channels/testchannel/tags/1")]
-    [InlineData("POST", "/api/channels/testchannel/tags/1/entries")]
-    [InlineData("POST", "/api/channels/testchannel/tags/1/entries/remove")]
-    public async Task TagMaintenance_PassesTheFilter_ForACallerWhoMayViewButNotManage(string method, string path)
+    [InlineData("POST", "/api/channels/testchannel/tags", """{"name":"Funny"}""", HttpStatusCode.Created)]
+    [InlineData("PATCH", "/api/channels/testchannel/tags/1", """{"name":"Renamed"}""", HttpStatusCode.OK)]
+    [InlineData("DELETE", "/api/channels/testchannel/tags/1", null, HttpStatusCode.NoContent)]
+    [InlineData("POST", "/api/channels/testchannel/tags/1/entries", """{"sevenTvEmoteIds":["A"]}""", HttpStatusCode.OK)]
+    [InlineData("POST", "/api/channels/testchannel/tags/1/entries/remove", """{"sevenTvEmoteIds":["A"]}""", HttpStatusCode.OK)]
+    public async Task TagMaintenance_Succeeds_ForACallerWhoMayViewButNotManage(string method, string path, string? body, HttpStatusCode expected)
     {
-        // A 7TV editor: usage-stats access without channel management. The body is empty, so the
-        // handler answers 400 — proof that the authorization filter let the request through.
+        // A 7TV editor: usage-stats access without channel management.
         _factory.ChannelAccess.CanViewUsageStatsAsync(Arg.Any<TwitchPrincipalInfo>(), Channel, Arg.Any<CancellationToken>())
             .Returns(true);
         _factory.ChannelAccess.CanManageChannelAsync(Arg.Any<TwitchPrincipalInfo>(), Channel, Arg.Any<CancellationToken>())
             .Returns(false);
+        _factory.EmoteTags.CreateAsync(Channel, "Funny", Arg.Any<AuditActor>(), Arg.Any<CancellationToken>())
+            .Returns(new EmoteTagMutationResult(EmoteTagMutationStatus.Ok, new EmoteTagDto(9, "Funny")));
+        _factory.EmoteTags.RenameAsync(Channel, 1, "Renamed", Arg.Any<AuditActor>(), Arg.Any<CancellationToken>())
+            .Returns(new EmoteTagMutationResult(EmoteTagMutationStatus.Ok, new EmoteTagDto(1, "Renamed")));
+        _factory.EmoteTags.DeleteAsync(Channel, 1, Arg.Any<AuditActor>(), Arg.Any<CancellationToken>())
+            .Returns(EmoteTagMutationStatus.Ok);
+        _factory.EmoteTags.AddEntriesAsync(Channel, 1, Arg.Any<IReadOnlyList<string>?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(new EmoteTagAddEntriesResult(EmoteTagAddEntriesStatus.Ok, 1, 0, []));
+        _factory.EmoteTags.RemoveEntriesAsync(Channel, 1, Arg.Any<IReadOnlyList<string>?>(), Arg.Any<CancellationToken>())
+            .Returns(new EmoteTagRemoveEntriesResult(EmoteTagRemoveEntriesStatus.Ok, 1));
 
-        var response = await SendAsync(method, path, NewUserId());
+        var response = await SendAsync(method, path, NewUserId(), body: body);
 
-        Assert.NotEqual(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.NotEqual(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(expected, response.StatusCode);
     }
 
     [Fact]
