@@ -267,8 +267,7 @@ type PinnedState =
           <a
             [routerLink]="['/channels', channel(), 'settings']"
             class="relative text-fg-secondary underline underline-offset-2 after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] hover:text-fg"
-            >{{ 'wishes.page.settingsHint.link' | transloco }}</a
-          >.
+            >{{ 'wishes.page.settingsHint.link' | transloco }}</a>.
         </p>
         <!-- The set-full hint arrives after the dialog closed: the permanently mounted region speaks
              it (§4.4), the visible banner is aria-hidden so it is not read twice. -->
