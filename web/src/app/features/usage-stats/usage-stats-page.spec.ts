@@ -7559,11 +7559,12 @@ describe('UsageStatsPage — tags: filter, dock actions, messages (#201 T-B)', (
     expect(component['tagAssignShown']()).toBe(true);
   });
 
-  it('has no tag action without the management right', async () => {
+  it('offers the tag action to a 7TV editor, while vote sessions stay manager-only', async () => {
     await open({ tags: [tag(4, 'Stronghold')], canManage: false });
     mark('7tv-a');
 
-    expect(component['tagAssignShown']()).toBe(false);
+    expect(component['tagAssignShown']()).toBe(true);
+    expect(component['canManage']()).toBe(false);
   });
 
   it('has no tag action on a coarse pointer', async () => {

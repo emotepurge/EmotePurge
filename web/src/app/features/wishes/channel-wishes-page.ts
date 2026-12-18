@@ -703,7 +703,7 @@ export class ChannelWishesPage {
   );
   protected readonly lockId = WISH_RUN_LOCK_ID;
 
-  private readonly channel = computed(() => normalizeChannelName(this.channelName()));
+  protected readonly channel = computed(() => normalizeChannelName(this.channelName()));
   private readonly liveUrl = computed(() => channelLiveUrl(this.channel()));
   private readonly visible = pageVisible();
 

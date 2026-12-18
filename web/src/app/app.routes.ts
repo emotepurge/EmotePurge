@@ -135,7 +135,7 @@ export const routes: Routes = [
           },
           {
             // Same access as the usage stats (spec 9.3, E25): reading tags is usage-stats access,
-            // writing them is checked per request server-side (channel management). Lazy for the
+            // writing them is open to the same audience. Lazy for the
             // same reason as usage-stats above — see tags.routes.ts.
             path: 'tags',
             canActivate: [usageStatsAccessGuard],

@@ -585,6 +585,14 @@ export class UsageStatsPage {
   protected readonly canManage = computed(
     () => this.permissionsResource.value()?.canManage ?? false,
   );
+  /**
+   * Tag maintenance is open to everyone who may see this page (managers and 7TV editors), the same
+   * audience as the server's usage-stats check on the tag routes. Deliberately not `canManage`:
+   * mass delete, vote sessions and the settings stay manager-only.
+   */
+  protected readonly canEditTags = computed(
+    () => this.permissionsResource.value()?.canViewUsageStats ?? false,
+  );
   // hasValue(), not value()?. — an errored resource's value() throws. Gates the automatic-sync note:
   // the worker only re-reads active channels, so the note would be false for a deactivated one.
   protected readonly botActive = computed(
@@ -1793,7 +1801,7 @@ export class UsageStatsPage {
     const shown = this.shownSetId();
     return (
       !this.isCoarse() &&
-      this.canManage() &&
+      this.canEditTags() &&
       this.importScopeCurrent() &&
       shown !== null &&
       (shown === this.activeEmoteSetId() || this.strictSetViewLockReasonKey() === null) &&

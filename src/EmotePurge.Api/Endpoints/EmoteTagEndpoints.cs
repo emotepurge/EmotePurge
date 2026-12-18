@@ -8,10 +8,11 @@ using EmotePurge.Core.Services;
 namespace EmotePurge.Api.Endpoints;
 
 /// <summary>
-/// Channel-owned emote tags (#201). Three groups on the same prefix: reads behind the usage-stats
-/// access check (anyone who may look at the channel's stats may see its tags), maintenance behind the
-/// channel-management check, and the registration and reports of tag runs (T-C) behind the usage-stats
-/// check plus the 7TV ownership ladder in the handler. Handlers only translate; the rules live in
+/// Channel-owned emote tags (#201). Three groups on the same prefix, all behind the usage-stats
+/// access check (managers and 7TV editors): reads, maintenance (create, rename, delete, assign and
+/// unassign; tags are preparation and bookkeeping, so editors maintain them like managers), and the
+/// registration and reports of tag runs (T-C), which add the 7TV ownership ladder in the handler.
+/// The groups differ in rate-limit policy, not in audience. Handlers only translate; the rules live in
 /// <see cref="IEmoteTagService"/>.
 /// </summary>
 public static class EmoteTagEndpoints
@@ -66,7 +67,7 @@ public static class EmoteTagEndpoints
         var manage = app.MapGroup(prefix)
             .RequireAuthorization()
             .AddEndpointFilter<ChannelNameValidationFilter>()
-            .AddEndpointFilter<ChannelManagementAuthorizationFilter>()
+            .AddEndpointFilter<UsageStatsAccessAuthorizationFilter>()
             .RequireRateLimiting(RateLimitPolicyNames.Bookkeeping);
 
         // A missing body or a missing "name" is the same 400 as an unfit name: no code of its own.

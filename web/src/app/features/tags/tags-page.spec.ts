@@ -452,11 +452,22 @@ describe('TagsPage', () => {
       );
     });
 
-    it('without canManage: no write controls, and the cells select nothing', async () => {
-      permissions = { ...MANAGER, canManage: false };
+    it('a 7TV editor (view without manage) gets the write controls and can select', async () => {
+      permissions = { ...MANAGER, canManage: false, canViewUsageStats: true };
       const { harness, page } = await openDetail();
 
-      expect(page.canManage()).toBe(false);
+      expect(page.canEditTags()).toBe(true);
+      expect(view(page).selectable()).toBe(true);
+      expect(buttonByName(harness, 'Neuer Tag')).not.toBeNull();
+      expect(buttonByName(harness, 'Umbenennen')).not.toBeNull();
+      expect(buttonByName(harness, 'Tag löschen')).not.toBeNull();
+    });
+
+    it('without usage-stats access: no write controls, and the cells select nothing', async () => {
+      permissions = { ...MANAGER, canManage: false, canViewUsageStats: false };
+      const { harness, page } = await openDetail();
+
+      expect(page.canEditTags()).toBe(false);
       expect(buttonByName(harness, 'Neuer Tag')).toBeNull();
       expect(buttonByName(harness, 'Umbenennen')).toBeNull();
       expect(buttonByName(harness, 'Tag löschen')).toBeNull();
@@ -675,8 +686,8 @@ describe('TagsPage', () => {
       expect(cta?.getAttribute('href')).toBe('/channels/a/usage-stats');
     });
 
-    it('no tags: without canManage there is no pointer to a place they cannot act', async () => {
-      permissions = { ...MANAGER, canManage: false };
+    it('no tags: without usage-stats access there is no pointer to a place they cannot act', async () => {
+      permissions = { ...MANAGER, canManage: false, canViewUsageStats: false };
       const { harness } = await open('/channels/a/tags');
       expectList().flush(tagList());
       await settle(harness);
@@ -1050,11 +1061,17 @@ describe('TagsPage', () => {
       });
 
       it('needs no management right (E9), and passes the live active set', async () => {
-        permissions = { ...MANAGER, canManage: false, tagRunsEnabled: true };
+        permissions = {
+          ...MANAGER,
+          canManage: false,
+          canViewUsageStats: true,
+          tagRunsEnabled: true,
+        };
         const { harness, page } = await openTag(tag(1, 'Stronghold'));
 
         expect(buttonByName(harness, 'Ins aktive Set holen')).not.toBeNull();
-        expect(buttonByName(harness, 'Umbenennen')).toBeNull();
+        // A 7TV editor maintains tags too, so the write controls show for this caller.
+        expect(buttonByName(harness, 'Umbenennen')).not.toBeNull();
         expect(runActions(harness)!.activeEmoteSetId()).toBe(page.activeEmoteSetId());
       });
 
