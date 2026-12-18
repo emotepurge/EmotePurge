@@ -7006,7 +7006,10 @@ describe('UsageStatsPage — channel.synced reads the set status before the rows
     expect(asked).toHaveLength(1);
     expect(asked[0].request.params.get('emoteSetId')).toBe('set-b');
     asked[0].flush([emote('a', 'PeepoA')]);
-    httpMock.match((r) => LIVE_LIST_URL.test(r.url)).forEach((r) => r.flush(memberList([])));
+    httpMock
+      .match((r) => LIVE_LIST_URL.test(r.url))
+      .filter((r) => !r.cancelled)
+      .forEach((r) => r.flush(memberList([])));
     await settle();
     expect(component['isNonActiveView']()).toBe(false);
 
