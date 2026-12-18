@@ -1064,13 +1064,14 @@ describe('TagsPage', () => {
         permissions = {
           ...MANAGER,
           canManage: false,
-          canViewUsageStats: false,
+          canViewUsageStats: true,
           tagRunsEnabled: true,
         };
         const { harness, page } = await openTag(tag(1, 'Stronghold'));
 
         expect(buttonByName(harness, 'Ins aktive Set holen')).not.toBeNull();
-        expect(buttonByName(harness, 'Umbenennen')).toBeNull();
+        // A 7TV editor maintains tags too, so the write controls show for this caller.
+        expect(buttonByName(harness, 'Umbenennen')).not.toBeNull();
         expect(runActions(harness)!.activeEmoteSetId()).toBe(page.activeEmoteSetId());
       });
 
