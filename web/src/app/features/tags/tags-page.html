@@ -23,7 +23,7 @@
             {{ message.key | transloco: message.params }}
           </span>
         }
-        @if (canManage()) {
+        @if (canEditTags()) {
           <button type="button" appButton="primary" (click)="openCreate()">
             {{ 'tags.actions.create' | transloco }}
           </button>
@@ -98,9 +98,9 @@
     <app-skeleton-rows [count]="3" />
   } @else if (tags().length === 0) {
     <!-- The way to a first tag is a selection on the usage grid. That pointer is only shown to whom
-         it leads somewhere: a manager with a mouse (§2.5 — what would point into the void on a
+         it leads somewhere: a tag maintainer with a mouse (§2.5 — what would point into the void on a
          coarse pointer is not offered). -->
-    @if (canManage() && !isCoarse()) {
+    @if (canEditTags() && !isCoarse()) {
       <app-empty-state
         [title]="'tags.page.empty.title' | transloco"
         [description]="'tags.page.empty.description' | transloco"
@@ -208,7 +208,7 @@
                      second line at some name lengths and moved the grid under the pointer. On their
                      own line the header's height no longer depends on the labels' width. Without
                      the run buttons the labels never change, and rename/delete stay beside it. -->
-                @if (tagRunsShown() || canManage()) {
+                @if (tagRunsShown() || canEditTags()) {
                   <div
                     [class]="
                       'flex flex-wrap items-start gap-x-6 gap-y-2 ' +
@@ -235,7 +235,7 @@
                         (focusLost)="focusDetailHeading()"
                       />
                     }
-                    @if (canManage()) {
+                    @if (canEditTags()) {
                       <div
                         [class]="
                           'flex flex-wrap items-start gap-2' + (tagRunsShown() ? ' basis-full' : '')
@@ -315,7 +315,7 @@
                   </div>
                 </div>
               } @else if (entries().length === 0) {
-                @if (canManage() && !isCoarse()) {
+                @if (canEditTags() && !isCoarse()) {
                   <app-empty-state
                     [title]="'tags.page.emptyEntries.title' | transloco"
                     [description]="'tags.page.emptyEntries.description' | transloco"

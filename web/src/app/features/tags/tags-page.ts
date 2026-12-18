@@ -217,9 +217,14 @@ export class TagsPage {
     params: () => this.channelName(),
     stream: ({ params }) => this.channelService.getPermissions(params),
   });
-  /** Create, rename, delete and taking emotes out need channel management (spec 6.3). */
-  readonly canManage = computed(() =>
-    this.permissionsResource.hasValue() ? this.permissionsResource.value().canManage : false,
+  /**
+   * Create, rename, delete and taking emotes out are open to everyone who may see the page —
+   * managers and 7TV editors, the audience of the server's usage-stats check on the tag routes.
+   */
+  readonly canEditTags = computed(() =>
+    this.permissionsResource.hasValue()
+      ? this.permissionsResource.value().canViewUsageStats
+      : false,
   );
   /** The operator switch for tag runs (`Tags:RunsEnabled`), `false` until the answer is in. */
   readonly tagRunsEnabled = computed(() =>
@@ -398,11 +403,11 @@ export class TagsPage {
   private readonly renderedRange = signal<ListRange>({ start: 0, end: 0 });
 
   /**
-   * Whether the grid selects at all. Its only action in T-B is "Aus Tag entfernen", a management
+   * Whether the grid selects at all. Its only action in T-B is "Aus Tag entfernen", a tag-maintenance
    * action — offering a selection whose dock could only say "clear" would be a control with nothing
    * behind it.
    */
-  readonly selectable = computed(() => !this.isCoarse() && this.canManage());
+  readonly selectable = computed(() => !this.isCoarse() && this.canEditTags());
   readonly selection = new ListSelection<EmoteTagEntry>(
     () => this.entries(),
     (entry) => entry.sevenTvEmoteId,
