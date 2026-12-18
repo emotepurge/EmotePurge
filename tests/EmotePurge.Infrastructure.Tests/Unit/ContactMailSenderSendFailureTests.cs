@@ -1,5 +1,6 @@
 using System.IO;
 using EmotePurge.Infrastructure.Contact;
+using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -112,8 +113,8 @@ public class ContactMailSenderSendFailureTests
         var smtpClient = Substitute.For<ISmtpClient>();
         smtpClient.ConnectAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<SecureSocketOptions>(), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
-        smtpClient.SendAsync(Arg.Any<MimeMessage>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult("250 OK"));
+        smtpClient.SendAsync(Arg.Any<ISendRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new SendResult("250 OK", [], [])));
         smtpClient.DisconnectAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException(new IOException("Connection reset by peer.")));
 

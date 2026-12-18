@@ -66,7 +66,7 @@ public sealed class ContactMailSender(
                 await client.AuthenticateAsync(config.Smtp.Username, config.Smtp.Password ?? string.Empty, cancellationToken);
             }
 
-            await client.SendAsync(mime, cancellationToken);
+            await client.SendAsync(new SmtpSendRequest(mime), cancellationToken);
         }
         catch (Exception ex)
         {
