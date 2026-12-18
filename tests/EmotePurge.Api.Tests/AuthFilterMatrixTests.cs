@@ -918,15 +918,36 @@ public class AuthFilterMatrixTests : IClassFixture<ApiFactory>
     [InlineData("DELETE", "/api/channels/testchannel/tags/1")]
     [InlineData("POST", "/api/channels/testchannel/tags/1/entries")]
     [InlineData("POST", "/api/channels/testchannel/tags/1/entries/remove")]
-    public async Task TagMaintenance_Answers403_WithoutManagementRights_AndNeverCallsTheService(string method, string path)
+    public async Task TagMaintenance_Answers403_WithoutUsageStatsAccess_AndNeverCallsTheService(string method, string path)
     {
-        _factory.ChannelAccess.CanManageChannelAsync(Arg.Any<TwitchPrincipalInfo>(), Channel, Arg.Any<CancellationToken>())
+        _factory.ChannelAccess.CanViewUsageStatsAsync(Arg.Any<TwitchPrincipalInfo>(), Channel, Arg.Any<CancellationToken>())
             .Returns(false);
 
         var response = await SendAsync(method, path, NewUserId());
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Empty(_factory.EmoteTags.ReceivedCalls());
+    }
+
+    [Theory]
+    [InlineData("POST", "/api/channels/testchannel/tags")]
+    [InlineData("PATCH", "/api/channels/testchannel/tags/1")]
+    [InlineData("DELETE", "/api/channels/testchannel/tags/1")]
+    [InlineData("POST", "/api/channels/testchannel/tags/1/entries")]
+    [InlineData("POST", "/api/channels/testchannel/tags/1/entries/remove")]
+    public async Task TagMaintenance_PassesTheFilter_ForACallerWhoMayViewButNotManage(string method, string path)
+    {
+        // A 7TV editor: usage-stats access without channel management. The body is empty, so the
+        // handler answers 400 — proof that the authorization filter let the request through.
+        _factory.ChannelAccess.CanViewUsageStatsAsync(Arg.Any<TwitchPrincipalInfo>(), Channel, Arg.Any<CancellationToken>())
+            .Returns(true);
+        _factory.ChannelAccess.CanManageChannelAsync(Arg.Any<TwitchPrincipalInfo>(), Channel, Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        var response = await SendAsync(method, path, NewUserId());
+
+        Assert.NotEqual(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.NotEqual(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]

@@ -10,6 +10,17 @@ Zwei Dinge sind beim Verschieben hinzugekommen, beide außerhalb des historische
 
 ---
 
+### 2026-12-18 — 7TV editors may maintain emote tags
+
+**Betrifft:** `src/EmotePurge.Api/Endpoints/EmoteTagEndpoints.cs` · `tests/EmotePurge.Api.Tests/AuthFilterMatrixTests.cs` · `web/src/app/features/tags/tags-page.ts` · `web/src/app/features/tags/tags-page.html` · `web/src/app/features/usage-stats/usage-stats-page.ts` · `web/src/app/app.routes.ts` · `docs/Architectur.md`
+
+Decided by the operator on 2026-12-18. The maintenance group of the tag routes (create, rename, delete, assign emotes, remove emotes) moves from `ChannelManagementAuthorizationFilter` to `UsageStatsAccessAuthorizationFilter`, so a channel's 7TV editors maintain tags exactly like managers. The rate-limit policy (`Bookkeeping`) is unchanged, and the service has no role checks; audit entries carry the actor as before.
+
+- *Why:* tags are preparation and bookkeeping. Editors already read tags and run them (E9), and they can change the 7TV set itself anyway, so withholding tag maintenance protected nothing. It is consistent with the 2026-11-02 decision that managers and 7TV editors prepare sets.
+- *What stays manager-only:* everything that is a setting or a bulk or irreversible channel action: the settings tab and the chat-log backfill routes, mass delete, import, vote sessions, wishes, purge. Nothing else is widened.
+- *Frontend:* the permissions DTO gets no editor flag. Tag write controls (tags page, "Assign tag" in the usage dock) are gated on `canViewUsageStats`, which is exactly the server-side filter; the rest of the usage page keeps `canManage`.
+- *Caveat:* editor status comes from 7TV's `editor_of` with a Redis cache (10-minute TTL), so a revoked editor keeps tag access until the cache expires (the admin role-cache invalidation shortens that).
+
 ### 2026-11-29 — Bot activation in the browser: editor as arbiter participant, the mutation sends one permission, five editor states, read-only recovery (#488)
 
 **Betrifft:** `web/src/app/core/seven-tv/seven-tv-run-arbiter.ts` · `web/src/app/core/seven-tv/seven-tv-editor.service.ts` · `web/src/app/core/wishes/` · `web/src/app/features/wishes/` · `web/src/app/shared/ui/` · `docs/plans/Plan-488-Wunsch-Emotes-Bot-Frontend.md` · `docs/superpowers/specs/2026-11-17-wunsch-emotes-spec.md`
