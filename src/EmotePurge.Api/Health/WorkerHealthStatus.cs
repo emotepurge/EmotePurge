@@ -10,10 +10,16 @@ namespace EmotePurge.Api.Health;
 /// </summary>
 internal static class WorkerHealthStatus
 {
-    // Mirrors TwitchWatchdogPolicy.FrameStaleThreshold (3 × Twitch's ~5-minute server-PING cadence,
-    // since 2026-08-03 measured on received frames, not chat messages). A literal because the Api
-    // and the Worker share no code here beyond the snapshot contract.
-    public const int StaleAfterSeconds = 900;
+    // For a worker that probes its connection (WorkerHealthSnapshot.TwitchLivenessProbe). Above the worker's
+    // TwitchWatchdogPolicy.FrameStaleThreshold (120 s) plus the snapshot's age (20 s publish interval, 60 s TTL
+    // at worst). A healthy idle connection is probed after 60 s of silence, so its figure stays well below this
+    // even with a lost probe; a dead one is rebuilt by the worker first, and only a worker that fails to do so
+    // reads as stale. A literal because the Api and the Worker share no code here beyond the snapshot contract.
+    public const int StaleAfterSeconds = 180;
+
+    // For a worker without the probe: a healthy idle connection only hears Twitch's server PING about every five
+    // minutes, so the short threshold would flap it to stale during a rolling deploy or a worker-only rollback.
+    public const int UnprobedStaleAfterSeconds = 900;
 
     // Mirrors the 7TV event client's heartbeat watchdog (3 × ~45s heartbeat interval, plus slack).
     // Same literal-by-design reasoning as StaleAfterSeconds above.
@@ -33,18 +39,19 @@ internal static class WorkerHealthStatus
         // nothing was arriving — the flag can lag reality (silent freeze) and, before the
         // recreate path reset it, could stay true on a client that had already been discarded.
         // "stale" therefore also covers "connected, but nothing received for a while". Keys off
-        // received frames (Twitch's server PING keeps a healthy-but-silent connection fresh, same
-        // reasoning as the 7TV derivation below); the chat-message fallback covers a payload from
+        // received frames (the worker's liveness probe, or Twitch's server PING for an older worker, keeps a
+        // healthy-but-silent connection fresh, same reasoning as the 7TV derivation below); the chat-message fallback covers a payload from
         // a worker predating the field during a rolling deploy, the connect attempt covers a
         // worker that just started and has received nothing yet.
         var quietSince = snapshot.TwitchLastFrameUtc
             ?? snapshot.LastMessageReceivedUtc
             ?? snapshot.ConnectAttemptedUtc;
         var quietForSeconds = quietSince is { } since ? (int)(nowUtc - since).TotalSeconds : (int?)null;
+        var staleAfterSeconds = snapshot.TwitchLivenessProbe ? StaleAfterSeconds : UnprobedStaleAfterSeconds;
         var status = snapshot.IsConnected switch
         {
             false => "disconnected",
-            true when quietForSeconds is null or > StaleAfterSeconds => "stale",
+            true when quietForSeconds is null || quietForSeconds > staleAfterSeconds => "stale",
             true => "connected",
         };
 

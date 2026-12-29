@@ -75,6 +75,13 @@ public class TwitchChatManager(
     // plus room for the handshake sends, and far above the ~0.9s a healthy attempt measured.
     private static readonly TimeSpan ConnectAttemptTimeout = TimeSpan.FromSeconds(30);
 
+    private const string LivenessProbeLine = "PING :tmi.twitch.tv";
+
+    // Bounds our wait for a probe's send, which can block like a JOIN's (see JoinSendTimeout). Short:
+    // the probe runs on the watchdog's own tick, and a send that does not return is itself the silence
+    // the stale threshold catches.
+    private static readonly TimeSpan ProbeSendTimeout = TimeSpan.FromSeconds(5);
+
     // How long an opened socket may stay silent before we call the attempt failed. TwitchLib sends
     // the IRC handshake as soon as the WebSocket is up and Twitch answers "004" within a
     // round-trip, so ten seconds is two orders of magnitude of headroom, not a guess.
@@ -200,6 +207,8 @@ public class TwitchChatManager(
     private Action? _unwireCurrentClient;
 
     public bool IsConnected => Volatile.Read(ref _connected) == 1;
+
+    public int ClientGeneration => Volatile.Read(ref _clientGeneration);
 
     // Test access to the current client and the tracker (InternalsVisibleTo the worker tests only).
     internal TwitchClient CurrentClient => _client;
@@ -412,6 +421,26 @@ public class TwitchChatManager(
         return roster;
     }
 
+    public async Task SendLivenessProbeAsync(CancellationToken ct)
+    {
+        if (!IsConnected)
+        {
+            return;
+        }
+
+        var generation = Volatile.Read(ref _clientGeneration);
+        try
+        {
+            // Debug only: a quiet night would otherwise write one line a minute into the log capture.
+            logger.LogDebug("Sending liveness probe (Client #{Generation}).", generation);
+            await _client.SendRawAsync(LivenessProbeLine).WaitAsync(ProbeSendTimeout, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Liveness probe could not be sent (Client #{Generation}).", generation);
+        }
+    }
+
     public void RequestReconnect(TwitchSessionEndReason reason, string detail)
     {
         // The tick's and the debug trigger's way in. Under the gate so that reading the current
@@ -622,6 +651,17 @@ public class TwitchChatManager(
 
         try
         {
+            // TwitchLib does not deduplicate against its own join queue, which only advances on a
+            // confirmation or a ~5 s timeout. Without this the convergence net would queue every
+            // unconfirmed channel again each pass, and a connection that recovers would send the whole
+            // backlog past our pacing (#554). Only the net: a command or a rejoin round is a new wish.
+            if (source == TwitchJoinSource.ConvergenceNet
+                && _tracker.IsJoinQueued(channelName, _time.GetUtcNow()))
+            {
+                logger.LogDebug("JOIN for {Channel} skipped — one is still queued or in flight.", channelName);
+                return;
+            }
+
             var sinceLastJoin = DateTime.UtcNow - _lastJoinIssuedUtc;
             if (sinceLastJoin < MinIntervalBetweenJoins)
             {
@@ -657,7 +697,18 @@ public class TwitchChatManager(
             // promise — the seconds the final usage flush needs (#122); without the timeout a
             // single stuck send would hold _joinGate for good and with it every Redis JOIN and the
             // periodic 7TV resync, on top of the rebuild loop itself.
-            await _client.JoinChannelAsync(channelName).WaitAsync(JoinSendTimeout, ct);
+            // Marked before the call: an idle queue sends inside it, and the outcome may clear the mark
+            // before it returns. Not marked when TwitchLib lists the channel as joined (also while our
+            // PART for it is still being sent): it then returns without queueing anything, no outcome
+            // would ever clear the mark, and the convergence net would be held back for nothing.
+            var client = _client;
+            if (!client.JoinedChannels.Any(
+                joined => joined.Channel.Equals(channelName, StringComparison.OrdinalIgnoreCase)))
+            {
+                _tracker.MarkJoinQueued(channelName, _time.GetUtcNow());
+            }
+
+            await client.JoinChannelAsync(channelName).WaitAsync(JoinSendTimeout, ct);
         }
         catch (OperationCanceledException)
         {
@@ -679,6 +730,7 @@ public class TwitchChatManager(
         }
         catch (Exception ex)
         {
+            _tracker.ClearJoinQueued(channelName);
             // Must not abort the caller's loop (boot recovery, rejoin, periodic resync).
             logger.LogWarning(ex, "Join fehlgeschlagen für {Channel} — wird beim nächsten Reconnect nachgeholt.", channelName);
         }
@@ -1293,7 +1345,8 @@ public class TwitchChatManager(
     internal Task OnSendReceiveData(TwitchClient source, int generation, OnSendReceiveDataArgs e)
     {
         // Any received IRC line proves the socket is alive — including the server PING Twitch sends
-        // roughly every five minutes even when every joined channel is silent. This is the liveness
+        // roughly every five minutes even when every joined channel is silent, and the PONG answering
+        // our own probe (SendLivenessProbeAsync). This is the liveness
         // signal the watchdog keys off; LastMessageReceivedUtc below stays chat-activity-only.
         // Raised inline from TwitchClient's receive loop for every line, and a synchronous throw
         // here would sever the multicast chain before TwitchLib's own handlers run (verified against
@@ -1302,6 +1355,11 @@ public class TwitchChatManager(
         if (e.Direction == SendReceiveDirection.Received)
         {
             Interlocked.Exchange(ref _lastFrameReceivedUtcTicks, DateTime.UtcNow.Ticks);
+
+            if (e.Data.StartsWith(":tmi.twitch.tv PONG ", StringComparison.Ordinal))
+            {
+                logger.LogDebug("Liveness probe answered (Client #{Generation}).", generation);
+            }
 
             // The join notices: the concurrent-channel limit and a ban, which TwitchLib hands to no
             // failure callback, and a suspended channel, which it hands over only after it has already

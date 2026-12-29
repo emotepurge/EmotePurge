@@ -12,7 +12,7 @@ public enum TwitchSessionEndReason
     /// <summary>TwitchLib's <c>OnConnectionError</c> ("Fatal network error.") on its own.</summary>
     ConnectionError,
 
-    /// <summary>Watchdog tick: no IRC frame for 15 minutes on an otherwise "connected" client.</summary>
+    /// <summary>Watchdog tick: no IRC frame for <see cref="TwitchWatchdogPolicy.FrameStaleThreshold"/> on an otherwise "connected" client.</summary>
     FrameStale,
 
     /// <summary>Watchdog tick: not connected and no attempt in flight — must never fire.</summary>

@@ -727,4 +727,73 @@ public class ChannelJoinTrackerTests
         tracker.SetConnected(T0);
         Assert.All(tracker.Snapshot(At(10)), s => Assert.Equal(10, s.UnconfirmedSeconds));
     }
+
+    // Every way a queued JOIN can end must release the channel again (#554), or the convergence net
+    // would never retry it.
+    [Theory]
+    [InlineData("confirmation")]
+    [InlineData("failure")]
+    [InlineData("disconnect")]
+    [InlineData("suspended")]
+    [InlineData("part")]
+    [InlineData("sendFailed")]
+    [InlineData("limit")]
+    public void JoinQueued_IsReleasedByEveryOutcome(string outcome)
+    {
+        var now = new DateTimeOffset(2026, 12, 29, 12, 0, 0, TimeSpan.Zero);
+        var tracker = new ChannelJoinTracker();
+        tracker.RecordIntent("a", now);
+        tracker.SetConnected(now);
+        tracker.MarkJoinQueued("a", now);
+        tracker.BeginAttempt("a");
+        Assert.True(tracker.IsJoinQueued("a", now));
+
+        switch (outcome)
+        {
+            case "confirmation":
+                tracker.MarkConfirmed("a", now);
+                break;
+            case "failure":
+                tracker.RecordFailure("a", TwitchJoinFailureReasons.NoConfirmation);
+                break;
+            case "disconnect":
+                tracker.SetDisconnected(now);
+                break;
+            case "suspended":
+                tracker.EndAttempt("a");
+                break;
+            case "part":
+                tracker.RecordPartSent("a", now);
+                break;
+            case "sendFailed":
+                tracker.ClearJoinQueued("a");
+                break;
+            default:
+                now += ChannelJoinTracker.JoinQueuedMinimum;
+                break;
+        }
+
+        Assert.False(tracker.IsJoinQueued("a", now));
+    }
+
+    // One unanswered JOIN costs ~6 s, so the tail of a long queue waits longer than the 10 min minimum and must
+    // stay marked until its own turn has passed (#554).
+    [Fact]
+    public void JoinQueued_BehindALongQueue_OutlivesTheMinimum()
+    {
+        var now = new DateTimeOffset(2026, 12, 29, 12, 0, 0, TimeSpan.Zero);
+        var tracker = new ChannelJoinTracker();
+        for (var i = 0; i < 150; i++)
+        {
+            tracker.RecordIntent($"c{i}", now);
+            tracker.MarkJoinQueued($"c{i}", now);
+        }
+
+        var minimum = now + ChannelJoinTracker.JoinQueuedMinimum;
+        Assert.False(tracker.IsJoinQueued("c0", minimum));
+
+        var turnOfTheLast = now + 150 * ChannelJoinTracker.JoinQueuedPerJoin;
+        Assert.True(tracker.IsJoinQueued("c149", turnOfTheLast));
+        Assert.False(tracker.IsJoinQueued("c149", turnOfTheLast + ChannelJoinTracker.JoinQueuedMargin));
+    }
 }

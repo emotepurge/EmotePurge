@@ -83,7 +83,8 @@ public class WorkerHealthPublisher(
                     identity.ProcessStartedUtc,
                     identity.InstanceId,
                     twitchChatManager.LastFrameReceivedUtc,
-                    wishOptions.CaptureActive),
+                    wishOptions.CaptureActive,
+                    TwitchLivenessProbe: true),
                 JsonSerializerOptions.Web);
 
             await redis.GetDatabase().StringSetAsync(WorkerHealthKeys.TwitchConnection, payload, WorkerHealthKeys.Ttl);

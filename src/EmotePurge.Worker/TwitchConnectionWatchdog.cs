@@ -8,9 +8,10 @@ namespace EmotePurge.Worker;
 /// <para>
 /// <b>The net against silent connections.</b> Some losses produce no TwitchLib event at all: the
 /// socket stays <c>Open</c>, the receive call simply never returns (live observed 2026-07-24/25,
-/// ~6 minutes of standstill without a single event). Every 60 s of waiting, the loop therefore asks
-/// <see cref="TwitchWatchdogPolicy"/> whether the connection looks stale — measured in received IRC
-/// frames including Twitch's ~5-minute server PING since 2026-08-03, not in chat messages.
+/// ~6 minutes of standstill without a single event). Every 15 s of waiting, the loop therefore asks
+/// <see cref="TwitchWatchdogPolicy"/> what to do — measured in received IRC frames, not in chat
+/// messages. On an idle connection it sends a PING of its own so that a dead socket shows up within
+/// about two minutes instead of waiting for Twitch's ~5-minute server PING (#554).
 /// </para>
 /// <para>
 /// <b>The rebuild loop.</b> Since the client is built with <c>NoReconnectionPolicy</c>, TwitchLib no
@@ -26,7 +27,7 @@ namespace EmotePurge.Worker;
 /// reconnect, so the loop lands where the decision always was.
 /// </para>
 /// <para>
-/// <b>Why sequential.</b> The wait for a signal and the 60 s tick are one wait with a deadline, not
+/// <b>Why sequential.</b> The wait for a signal and the 15 s tick are one wait with a deadline, not
 /// two concurrent timers: while a rebuild runs, no tick happens, so the tick can never observe an
 /// in-flight rebuild. That is also why <see cref="TwitchWatchdogPolicy"/> has no in-flight input.
 /// </para>
@@ -52,9 +53,12 @@ public class TwitchConnectionWatchdog(
     WorkerStats stats,
     ICaptureGapRecorder captureGaps) : BackgroundService
 {
-    private static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(1);
+    // Detection takes the policy's threshold plus at most one tick.
+    private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(15);
 
     private readonly TwitchReconnectBackoffPolicy _backoff = new();
+
+    private readonly TwitchProbeLog _probes = new();
 
     private DateTime? _lastForcedReconnectUtc;
 
@@ -84,7 +88,7 @@ public class TwitchConnectionWatchdog(
     }
 
     /// <summary>
-    /// One wait with a deadline: a signal within 60 s is a loss to act on, the deadline itself is
+    /// One wait with a deadline: a signal within 15 s is a loss to act on, the deadline itself is
     /// the tick. Returns <c>null</c> when it was a tick — which may have deposited a signal of its
     /// own, and the next pass then picks it up immediately.
     /// </summary>
@@ -107,13 +111,24 @@ public class TwitchConnectionWatchdog(
     private async Task TickAsync(CancellationToken ct)
     {
         var now = DateTime.UtcNow;
+        var generation = twitchChatManager.ClientGeneration;
+        var lastFrame = twitchChatManager.LastFrameReceivedUtc;
         var decision = TwitchWatchdogPolicy.Decide(
             twitchChatManager.IsConnected,
             Elapsed(now, twitchChatManager.ConnectAttemptedUtc),
-            Elapsed(now, twitchChatManager.LastFrameReceivedUtc),
+            Elapsed(now, lastFrame),
+            Elapsed(now, _probes.LastProbeUtc),
+            Elapsed(now, _probes.FirstUnanswered(generation, lastFrame)),
             Elapsed(now, _lastForcedReconnectUtc));
 
-        if (!decision.ForceReconnect)
+        if (decision.Action == WatchdogAction.Probe)
+        {
+            _probes.RecordProbe(generation, now, lastFrame);
+            await twitchChatManager.SendLivenessProbeAsync(ct);
+            return;
+        }
+
+        if (decision.Action != WatchdogAction.ForceReconnect)
         {
             return;
         }

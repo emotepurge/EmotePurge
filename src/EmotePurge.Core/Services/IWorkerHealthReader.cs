@@ -53,14 +53,19 @@ public record WorkerHealthSnapshot(
     DateTime? ProcessStartedUtc = null,
     string? WorkerInstanceId = null,
     // Appended 2026-08-03: the Twitch-side liveness signal, mirroring SevenTvLastFrameUtc — any
-    // received IRC line including Twitch's ~5-minute server PING, so it stays fresh on a healthy
-    // connection whose channels are all silent. Staleness derivation keys off this; the last chat
+    // received IRC line including Twitch's server PING and the PONG answering the worker's own liveness
+    // probe, so it stays fresh on a healthy connection whose channels are all silent. Staleness derivation keys off this; the last chat
     // message above remains observability. Same trailing-and-defaulted rule as every field before.
     DateTime? TwitchLastFrameUtc = null,
     // Appended 2026-11-19 (K6, plan #486 2.3): whether this worker captures reward redemptions, i.e. its own
     // WishOptions.CaptureActive. The worker is the authority for the capture; null means an older worker that does not
     // know the field, not "off".
-    bool? WishCaptureActive = null);
+    bool? WishCaptureActive = null,
+    // Appended 2026-12-29 (#554): this worker PINGs an idle IRC connection and rebuilds a silent one within minutes,
+    // so the Api may judge its frame age with the short threshold. False (an older worker, during a rolling deploy or
+    // after a worker-only rollback) means a healthy idle connection can be quiet for Twitch's whole ~5 min server PING
+    // cycle, and the long threshold applies.
+    bool TwitchLivenessProbe = false);
 
 /// <summary>
 /// Reads the health snapshot the worker publishes. The API and the worker deliberately never talk

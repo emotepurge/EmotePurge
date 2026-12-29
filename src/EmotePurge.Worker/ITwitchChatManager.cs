@@ -98,10 +98,14 @@ public interface ITwitchChatManager
     // bei denen TwitchLib selbst kein OnDisconnected feuert.
     bool IsConnected { get; }
 
+    /// <summary>The number of the current client, counted up by every rebuild attempt.</summary>
+    int ClientGeneration { get; }
+
     DateTime? LastMessageReceivedUtc { get; }
 
-    // Any received IRC line, not just chat: includes Twitch's ~5-minute server PING, so it stays
-    // fresh on a healthy connection even when every joined channel is silent. This is what the
+    // Any received IRC line, not just chat: includes Twitch's ~5-minute server PING and the PONG
+    // answering our liveness probe, so it stays fresh on a healthy connection even when every joined
+    // channel is silent. This is what the
     // watchdog measures — LastMessageReceivedUtc above remains the chat-activity figure for the
     // health display.
     DateTime? LastFrameReceivedUtc { get; }
@@ -113,6 +117,13 @@ public interface ITwitchChatManager
     // Every desired channel with its confirmation and traffic state, for the admin roster. Ordered
     // by name so the published snapshot is stable across ticks and diffs cleanly in a log.
     IReadOnlyList<TwitchRosterEntry> GetRoster();
+
+    /// <summary>
+    /// Sends <c>PING :tmi.twitch.tv</c> on the current client; Twitch's PONG refreshes
+    /// <see cref="LastFrameReceivedUtc"/>. Does nothing while disconnected. Never throws for a failed
+    /// send and never waits long: an unanswered probe is what the watchdog's stale threshold is for.
+    /// </summary>
+    Task SendLivenessProbeAsync(CancellationToken ct);
 
     /// <summary>
     /// Deposits a "the connection needs rebuilding" signal, stamped with the current client's

@@ -118,6 +118,32 @@ public class TwitchChatManagerJoinFailureTransportTests
             h.Events.Where(l => l.Message.Contains(ChannelA)).Select(l => l.EventId));
     }
 
+    // Re-activated while our PART is still being sent: TwitchLib still lists the channel (it removes it after
+    // the send) and drops the JOIN, so nothing is queued and the convergence net must not be held back (#554).
+    [Fact]
+    public async Task ReactivationWhileThePartIsStillBeingSent_LeavesNoQueuedMark()
+    {
+        await using var h = await Harness.StartAsync();
+        await h.Manager.JoinChannelAsync(ChannelA);
+        await h.Transport.ReceiveAsync(h.JoinEcho(ChannelA));
+        await h.Transport.ReceiveAsync(h.NamesEnd(ChannelA));
+        var partSend = new TaskCompletionSource();
+        h.Transport.HoldPartSends = partSend.Task;
+        var leave = h.Manager.LeaveChannelAsync(ChannelA);
+
+        await h.Manager.JoinChannelAsync(ChannelA);
+
+        Assert.Equal(1, h.Transport.JoinsSentFor(ChannelA));
+        Assert.False(h.Manager.Tracker.IsJoinQueued(ChannelA, h.Clock.GetUtcNow()));
+
+        // Once the PART is out and echoed, the next convergence pass really joins.
+        partSend.SetResult();
+        await leave;
+        await h.Transport.ReceiveAsync(h.PartEcho(ChannelA));
+        await h.Manager.EnsureJoinedAsync(ChannelA, h.Manager.CaptureLeaveStamp());
+        await h.WaitUntilAsync(() => h.Transport.JoinsSentFor(ChannelA) == 2);
+    }
+
     [Fact]
     public async Task TheFailureCallbackWithDetails_BooksNothing()
     {
@@ -427,6 +453,54 @@ public class TwitchChatManagerJoinFailureTransportTests
         Assert.False(h.Entry(ChannelA).JoinConfirmed);
         await h.Manager.EnsureJoinedAsync(ChannelA, h.Manager.CaptureLeaveStamp());
         Assert.Equal(2, h.Transport.JoinsSentFor(ChannelA));
+    }
+
+    // #554: the probe leaves as a raw PING and Twitch's PONG refreshes the frame clock the watchdog
+    // reads, without TwitchLib treating the line as anything it cannot account for.
+    [Fact]
+    public async Task LivenessProbe_SendsAPing_AndThePongCountsAsAFrame()
+    {
+        await using var h = await Harness.StartAsync();
+
+        await h.Manager.SendLivenessProbeAsync(CancellationToken.None);
+        var before = h.Manager.LastFrameReceivedUtc;
+        await Task.Delay(20);
+        await h.Transport.ReceiveAsync(":tmi.twitch.tv PONG tmi.twitch.tv :tmi.twitch.tv");
+
+        Assert.Contains("PING :tmi.twitch.tv", h.Transport.Sent);
+        Assert.True(h.Manager.LastFrameReceivedUtc > before);
+        Assert.DoesNotContain(h.Logs, l => l.Level >= LogLevel.Warning);
+    }
+
+    [Fact]
+    public async Task LivenessProbe_WhileDisconnected_SendsNothing()
+    {
+        await using var h = await Harness.StartAsync();
+        await h.Transport.DropAsync();
+
+        await h.Manager.SendLivenessProbeAsync(CancellationToken.None);
+
+        Assert.DoesNotContain("PING :tmi.twitch.tv", h.Transport.Sent);
+    }
+
+    // #554: TwitchLib's join queue does not deduplicate, so the convergence net must not queue a
+    // channel that is already waiting behind another unanswered JOIN.
+    [Fact]
+    public async Task EnsureJoined_DoesNotQueueAChannelTwice_WhileItsJoinIsStillWaiting()
+    {
+        await using var h = await Harness.StartAsync();
+        await h.Manager.JoinChannelAsync(ChannelA); // on the wire, unanswered
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await h.Manager.EnsureJoinedAsync(ChannelB, h.Manager.CaptureLeaveStamp());
+        }
+
+        await h.Transport.ReceiveAsync(h.NamesEnd(ChannelA)); // the queue advances
+        await h.WaitUntilAsync(() => h.Transport.JoinsSentFor(ChannelB) == 1);
+        await h.Transport.ReceiveAsync(h.NamesEnd(ChannelB)); // a second queued JOIN would go out here
+        await Task.Delay(100);
+
+        Assert.Equal(1, h.Transport.JoinsSentFor(ChannelB));
     }
 
     [Fact]

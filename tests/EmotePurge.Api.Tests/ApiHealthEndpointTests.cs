@@ -45,6 +45,30 @@ public class ApiHealthEndpointTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
     }
 
+    // The boundary depends on what the worker says about itself: a probing worker is judged by
+    // WorkerHealthStatus.StaleAfterSeconds (180 s), an older one (no field in its payload) by 900 s, because its
+    // healthy idle connection is silent between Twitch's ~5 min server PINGs.
+    [Theory]
+    [InlineData(true, 150, HttpStatusCode.OK)]
+    [InlineData(true, 200, HttpStatusCode.ServiceUnavailable)]
+    [InlineData(false, 200, HttpStatusCode.OK)]
+    [InlineData(false, 850, HttpStatusCode.OK)]
+    [InlineData(false, 950, HttpStatusCode.ServiceUnavailable)]
+    public async Task QuietConnection_IsStaleOnlyPastTheWorkersThreshold(
+        bool probes, int quietSeconds, HttpStatusCode expected)
+    {
+        _factory.WorkerHealth.ReadAsync(Arg.Any<CancellationToken>())
+            .Returns(new WorkerHealthSnapshot(
+                true, null, null,
+                TwitchLastFrameUtc: DateTime.UtcNow.AddSeconds(-quietSeconds),
+                TwitchLivenessProbe: probes));
+        using var client = _factory.CreateClient();
+
+        var response = await client.GetAsync("/api/health");
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
     [Fact]
     public async Task StaleConnection_Answers503()
     {
