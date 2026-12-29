@@ -10,6 +10,22 @@ Zwei Dinge sind beim Verschieben hinzugekommen, beide außerhalb des historische
 
 ---
 
+### 2026-12-29 — The worker probes an idle Twitch IRC connection and gives up after 120 s
+
+**Betrifft:** `src/EmotePurge.Worker/TwitchWatchdogPolicy.cs` · `src/EmotePurge.Worker/TwitchConnectionWatchdog.cs` · `src/EmotePurge.Worker/TwitchChatManager.cs` · `src/EmotePurge.Worker/ITwitchChatManager.cs` · `src/EmotePurge.Api/Health/WorkerHealthStatus.cs`
+
+Revises the 2026-08-03 entry "`TwitchConnectionWatchdog`: Stale-Erkennung misst empfangene IRC-Frames statt Chat-Nachrichten" (#554). Measuring received frames stays; waiting for Twitch's ~5-minute server PING as the only guaranteed frame does not.
+
+*Why:* the IRC socket regularly goes silent without a disconnect. The production worker log since 2026-12-18 14:41 UTC lists 52 rebuilds in 11 days, every one `FrameStale`, each costing 10 to 16 minutes without chat capture. On 2026-12-29 two silent connections in a row cost about 32 minutes; Helix and 7TV worked throughout.
+
+*What:* after 60 s without any frame the worker sends `PING :tmi.twitch.tv` (`TwitchClient.SendRawAsync`), at most every 30 s; Twitch's `PONG` stamps the frame clock like any line. After 120 s of silence, that is two unanswered probes plus margin, the client is rebuilt. The tick is 15 s (was 60 s), so detection takes at most about 135 s. Probes are logged at Debug only. The decision stays in the clock-free `TwitchWatchdogPolicy` (`None`, `Probe`, `ForceReconnect`).
+
+*Rebuild pacing:* the cooldown between forced rebuilds equals the stale threshold, so a server that completes the handshake and then stays silent is rebuilt about every two minutes, not in a loop. The backoff policy is unchanged. The disconnected backstop now also waits one minute after a connect attempt started: with a 15 s tick it would otherwise report a slow boot connect as a loss.
+
+*Api:* `WorkerHealthStatus.StaleAfterSeconds` goes from 900 to 180. It has to stay above the worker threshold plus the age of the health snapshot (20 s publish interval, 60 s TTL at worst), so a healthy idle connection never reads as stale.
+
+*Rejected:* a fixed-interval PING regardless of traffic (any frame already proves liveness); a lower threshold without a probe (brings back the false positives of 2026-08-03 on quiet nights).
+
 ### 2026-12-18 — npm version comes from `packageManager`, Docker and CI install it
 
 **Betrifft:** `web/package.json` · `web/package-lock.json` · `src/EmotePurge.Api/Dockerfile` · `.github/workflows/publish.yml` · `.github/workflows/sonarcloud.yml`

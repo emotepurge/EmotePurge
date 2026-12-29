@@ -429,6 +429,34 @@ public class TwitchChatManagerJoinFailureTransportTests
         Assert.Equal(2, h.Transport.JoinsSentFor(ChannelA));
     }
 
+    // #554: the probe leaves as a raw PING and Twitch's PONG refreshes the frame clock the watchdog
+    // reads, without TwitchLib treating the line as anything it cannot account for.
+    [Fact]
+    public async Task LivenessProbe_SendsAPing_AndThePongCountsAsAFrame()
+    {
+        await using var h = await Harness.StartAsync();
+
+        await h.Manager.SendLivenessProbeAsync(CancellationToken.None);
+        var before = h.Manager.LastFrameReceivedUtc;
+        await Task.Delay(20);
+        await h.Transport.ReceiveAsync(":tmi.twitch.tv PONG tmi.twitch.tv :tmi.twitch.tv");
+
+        Assert.Contains("PING :tmi.twitch.tv", h.Transport.Sent);
+        Assert.True(h.Manager.LastFrameReceivedUtc > before);
+        Assert.DoesNotContain(h.Logs, l => l.Level >= LogLevel.Warning);
+    }
+
+    [Fact]
+    public async Task LivenessProbe_WhileDisconnected_SendsNothing()
+    {
+        await using var h = await Harness.StartAsync();
+        await h.Transport.DropAsync();
+
+        await h.Manager.SendLivenessProbeAsync(CancellationToken.None);
+
+        Assert.DoesNotContain("PING :tmi.twitch.tv", h.Transport.Sent);
+    }
+
     [Fact]
     public async Task AFailureOfAReplacedClient_BooksNothing()
     {

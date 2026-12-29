@@ -75,6 +75,13 @@ public class TwitchChatManager(
     // plus room for the handshake sends, and far above the ~0.9s a healthy attempt measured.
     private static readonly TimeSpan ConnectAttemptTimeout = TimeSpan.FromSeconds(30);
 
+    private const string LivenessProbeLine = "PING :tmi.twitch.tv";
+
+    // Bounds our wait for a probe's send, which can block like a JOIN's (see JoinSendTimeout). Short:
+    // the probe runs on the watchdog's own tick, and a send that does not return is itself the silence
+    // the stale threshold catches.
+    private static readonly TimeSpan ProbeSendTimeout = TimeSpan.FromSeconds(5);
+
     // How long an opened socket may stay silent before we call the attempt failed. TwitchLib sends
     // the IRC handshake as soon as the WebSocket is up and Twitch answers "004" within a
     // round-trip, so ten seconds is two orders of magnitude of headroom, not a guess.
@@ -410,6 +417,26 @@ public class TwitchChatManager(
         }
 
         return roster;
+    }
+
+    public async Task SendLivenessProbeAsync(CancellationToken ct)
+    {
+        if (!IsConnected)
+        {
+            return;
+        }
+
+        var generation = Volatile.Read(ref _clientGeneration);
+        try
+        {
+            // Debug only: a quiet night would otherwise write one line a minute into the log capture.
+            logger.LogDebug("Sending liveness probe (Client #{Generation}).", generation);
+            await _client.SendRawAsync(LivenessProbeLine).WaitAsync(ProbeSendTimeout, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Liveness probe could not be sent (Client #{Generation}).", generation);
+        }
     }
 
     public void RequestReconnect(TwitchSessionEndReason reason, string detail)
@@ -1293,7 +1320,8 @@ public class TwitchChatManager(
     internal Task OnSendReceiveData(TwitchClient source, int generation, OnSendReceiveDataArgs e)
     {
         // Any received IRC line proves the socket is alive — including the server PING Twitch sends
-        // roughly every five minutes even when every joined channel is silent. This is the liveness
+        // roughly every five minutes even when every joined channel is silent, and the PONG answering
+        // our own probe (SendLivenessProbeAsync). This is the liveness
         // signal the watchdog keys off; LastMessageReceivedUtc below stays chat-activity-only.
         // Raised inline from TwitchClient's receive loop for every line, and a synchronous throw
         // here would sever the multicast chain before TwitchLib's own handlers run (verified against
@@ -1302,6 +1330,11 @@ public class TwitchChatManager(
         if (e.Direction == SendReceiveDirection.Received)
         {
             Interlocked.Exchange(ref _lastFrameReceivedUtcTicks, DateTime.UtcNow.Ticks);
+
+            if (e.Data.StartsWith(":tmi.twitch.tv PONG ", StringComparison.Ordinal))
+            {
+                logger.LogDebug("Liveness probe answered (Client #{Generation}).", generation);
+            }
 
             // The join notices: the concurrent-channel limit and a ban, which TwitchLib hands to no
             // failure callback, and a suspended channel, which it hands over only after it has already

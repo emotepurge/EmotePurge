@@ -2002,7 +2002,7 @@ manager approves, rejects or unlinks. Nothing here writes to 7TV.
   purge.
 - **The gaps are an approximation, not a measurement.** A stretch in which the worker was not listening (a
   chat disconnect, a worker restart, a channel not yet joined) is recorded with an accuracy of about one
-  tick or one rejoin round; after a silently stalled connection the gap can come out up to 15 minutes too
+  tick or one rejoin round; after a silently stalled connection the gap can come out up to about two minutes too
   short, and one shorter than a minute is dropped. The settings tab lists those of the last 14 days as an
   indication of where a redemption may have gone unseen, not as proof of completeness.
 - **Only rewards with a required text input are recognized.** A reward without a text produces no chat line,

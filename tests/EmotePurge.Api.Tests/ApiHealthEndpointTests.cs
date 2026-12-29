@@ -45,6 +45,23 @@ public class ApiHealthEndpointTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
     }
 
+    // The boundary of WorkerHealthStatus.StaleAfterSeconds (180 s): a healthy idle connection, whose
+    // last frame may be older than the worker's probe span plus one publish interval, must not flap.
+    [Theory]
+    [InlineData(150, HttpStatusCode.OK)]
+    [InlineData(200, HttpStatusCode.ServiceUnavailable)]
+    public async Task QuietConnection_IsStaleOnlyPastTheThreshold(int quietSeconds, HttpStatusCode expected)
+    {
+        _factory.WorkerHealth.ReadAsync(Arg.Any<CancellationToken>())
+            .Returns(new WorkerHealthSnapshot(
+                true, null, null, TwitchLastFrameUtc: DateTime.UtcNow.AddSeconds(-quietSeconds)));
+        using var client = _factory.CreateClient();
+
+        var response = await client.GetAsync("/api/health");
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
     [Fact]
     public async Task StaleConnection_Answers503()
     {

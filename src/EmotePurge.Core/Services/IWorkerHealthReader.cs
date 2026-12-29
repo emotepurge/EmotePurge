@@ -53,8 +53,8 @@ public record WorkerHealthSnapshot(
     DateTime? ProcessStartedUtc = null,
     string? WorkerInstanceId = null,
     // Appended 2026-08-03: the Twitch-side liveness signal, mirroring SevenTvLastFrameUtc — any
-    // received IRC line including Twitch's ~5-minute server PING, so it stays fresh on a healthy
-    // connection whose channels are all silent. Staleness derivation keys off this; the last chat
+    // received IRC line including Twitch's server PING and the PONG answering the worker's own liveness
+    // probe, so it stays fresh on a healthy connection whose channels are all silent. Staleness derivation keys off this; the last chat
     // message above remains observability. Same trailing-and-defaulted rule as every field before.
     DateTime? TwitchLastFrameUtc = null,
     // Appended 2026-11-19 (K6, plan #486 2.3): whether this worker captures reward redemptions, i.e. its own
