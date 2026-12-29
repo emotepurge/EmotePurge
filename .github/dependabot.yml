@@ -30,6 +30,11 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@vitest/coverage-v8"
         update-types: ["version-update:semver-major"]
+      # TypeScript 7 cannot be resolved here: @angular/build 22.3.x declares
+      # peerDependencies.typescript ">=6.0 <6.1", so npm ci dies with ERESOLVE (PR #549).
+      # Lift the rule with the Angular release that accepts TypeScript 7.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
 
   # Wildcards instead of "/" on purpose: the solution file is the new .slnx format, so pointing
   # at the csproj directories does not depend on Dependabot's .slnx support.
@@ -58,4 +63,10 @@ updates:
     # (dotnet/aspnetcore#67505). The 3.x move belongs to the .NET 11 upgrade, which brings it along.
     ignore:
       - dependency-name: "Microsoft.OpenApi"
+        update-types: ["version-update:semver-major"]
+      # Microsoft.Extensions.* stays on the major of the target framework. An 11.x bump of one
+      # package either fails restore with a downgrade error (NU1605, PRs #543/#553) or restores
+      # green and mixes 11.x packages into a net10.0 solution (PRs #542/#551/#552). The move
+      # belongs to the .NET 11 upgrade.
+      - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]
