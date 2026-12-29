@@ -12,7 +12,7 @@ Zwei Dinge sind beim Verschieben hinzugekommen, beide außerhalb des historische
 
 ### 2026-12-29 — The worker probes an idle Twitch IRC connection and gives up after 120 s
 
-**Betrifft:** `src/EmotePurge.Worker/TwitchWatchdogPolicy.cs` · `src/EmotePurge.Worker/TwitchConnectionWatchdog.cs` · `src/EmotePurge.Worker/TwitchChatManager.cs` · `src/EmotePurge.Worker/ITwitchChatManager.cs` · `src/EmotePurge.Api/Health/WorkerHealthStatus.cs`
+**Betrifft:** `src/EmotePurge.Worker/TwitchWatchdogPolicy.cs` · `src/EmotePurge.Worker/TwitchConnectionWatchdog.cs` · `src/EmotePurge.Worker/TwitchChatManager.cs` · `src/EmotePurge.Worker/ITwitchChatManager.cs` · `src/EmotePurge.Api/Health/WorkerHealthStatus.cs` · `src/EmotePurge.Core/Services/IWorkerHealthReader.cs`
 
 Revises the 2026-08-03 entry "`TwitchConnectionWatchdog`: Stale-Erkennung misst empfangene IRC-Frames statt Chat-Nachrichten" (#554). Measuring received frames stays; waiting for Twitch's ~5-minute server PING as the only guaranteed frame does not.
 
@@ -22,7 +22,7 @@ Revises the 2026-08-03 entry "`TwitchConnectionWatchdog`: Stale-Erkennung misst 
 
 *Rebuild pacing:* the cooldown between forced rebuilds equals the stale threshold, so a server that completes the handshake and then stays silent is rebuilt about every two minutes, not in a loop. The backoff policy is unchanged. The disconnected backstop now also waits one minute after a connect attempt started: with a 15 s tick it would otherwise report a slow boot connect as a loss.
 
-*Api:* `WorkerHealthStatus.StaleAfterSeconds` goes from 900 to 180. It has to stay above the worker threshold plus the age of the health snapshot (20 s publish interval, 60 s TTL at worst), so a healthy idle connection never reads as stale.
+*Api:* for a probing worker `WorkerHealthStatus` calls a connection stale after 180 s instead of 900 s. That has to stay above the worker threshold plus the age of the health snapshot (20 s publish interval, 60 s TTL at worst), so a healthy idle connection never reads as stale. The worker says so itself (`WorkerHealthSnapshot.TwitchLivenessProbe`); a payload without the field keeps 900 s, so an Api upgraded before the worker, or a worker rolled back alone, does not flap `/api/health` while an idle old worker waits for Twitch's ~5-minute server PING.
 
 *Join backlog:* the convergence net no longer queues a JOIN for a channel whose previous JOIN has no outcome yet. TwitchLib deduplicates only against joined channels, not against its queue, so a dead connection built an ever-growing backlog that a recovering socket would have sent past the 600 ms pacing. The mark clears on confirmation, failure or timeout, part and disconnect, and expires after 10 minutes so no channel can stay un-retried.
 

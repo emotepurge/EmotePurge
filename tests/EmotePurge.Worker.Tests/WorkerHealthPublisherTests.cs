@@ -25,6 +25,14 @@ public sealed class WorkerHealthPublisherTests
         Assert.Equal(expected, snapshot.WishCaptureActive);
     }
 
+    [Fact]
+    public async Task TheSnapshot_AdvertisesTheLivenessProbe()
+    {
+        var snapshot = await PublishOnceAsync(new WishOptions());
+
+        Assert.True(snapshot.TwitchLivenessProbe);
+    }
+
     // An older worker's payload must read as "unknown", not as "off".
     [Fact]
     public void APayloadWithoutTheField_ReadsAsUnknown()
@@ -35,6 +43,7 @@ public sealed class WorkerHealthPublisherTests
 
         Assert.NotNull(older);
         Assert.Null(older.WishCaptureActive);
+        Assert.False(older.TwitchLivenessProbe);
     }
 
     private static async Task<WorkerHealthSnapshot> PublishOnceAsync(WishOptions wishOptions)
