@@ -22,8 +22,11 @@ public readonly record struct WatchdogDecision(WatchdogAction Action, string? Re
 /// every five minutes, though, which made a silently dead socket take a quarter of an hour to notice
 /// (#554). The worker therefore asks: after <see cref="ProbeAfterIdle"/> without any frame it sends a
 /// PING of its own, at most every <see cref="ProbeInterval"/>; Twitch answers with a PONG, which counts
-/// as a frame like any other. A connection that stays silent for <see cref="FrameStaleThreshold"/> has
-/// left at least one probe unanswered and is rebuilt.
+/// as a frame like any other. A connection is rebuilt only when it has been silent for
+/// <see cref="FrameStaleThreshold"/> <em>and</em> a probe on this client has gone unanswered for
+/// <see cref="ProbeResponseWindow"/> (<see cref="TwitchProbeLog"/>). Silence alone is no evidence: the first
+/// tick after a long rejoin round or a scheduling pause can see minutes of it on a healthy socket we never
+/// asked.
 /// </para>
 /// <para>
 /// This policy takes no in-flight-reconnect input: the reconnect loop is its only caller, and that
@@ -41,7 +44,15 @@ public static class TwitchWatchdogPolicy
     public static readonly TimeSpan ProbeInterval = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// Silence after which the connection is dead: two probes (at about 60 s and 90 s idle) unanswered,
+    /// How long a probe may go unanswered before it counts against the connection. Twitch's PONG arrives in
+    /// well under a second, so one <see cref="ProbeInterval"/> is generous; on the normal path (first probe at
+    /// about 60 s idle) it has long passed when <see cref="FrameStaleThreshold"/> is reached, and after a pause
+    /// it delays the rebuild by two or three ticks only.
+    /// </summary>
+    public static readonly TimeSpan ProbeResponseWindow = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Silence after which the connection can be dead: two probes (at about 60 s and 90 s idle) unanswered,
     /// plus margin. It is also the cooldown between two forced rebuilds, so an edge server that completes
     /// the handshake and then goes silent is rebuilt at most about every two minutes.
     /// </summary>
@@ -73,6 +84,10 @@ public static class TwitchWatchdogPolicy
     /// handshake would be permanently undetectable.
     /// </param>
     /// <param name="sinceLastProbe">Elapsed since the last probe was sent, or <c>null</c> if none ever was.</param>
+    /// <param name="sinceUnansweredProbe">
+    /// Elapsed since the first probe on the current client that no frame has followed, or <c>null</c> if there
+    /// is none (<see cref="TwitchProbeLog.FirstUnanswered"/>).
+    /// </param>
     /// <param name="sinceLastForcedReconnect">
     /// Elapsed since the watchdog last forced a reconnect, or <c>null</c> if it never has. The
     /// cooldown against re-triggering every tick while a forced reconnect has not (yet) produced
@@ -83,6 +98,7 @@ public static class TwitchWatchdogPolicy
         TimeSpan? sinceOpenAttempt,
         TimeSpan? sinceLastFrame,
         TimeSpan? sinceLastProbe,
+        TimeSpan? sinceUnansweredProbe,
         TimeSpan? sinceLastForcedReconnect)
     {
         if (!isConnected)
@@ -103,7 +119,9 @@ public static class TwitchWatchdogPolicy
             return new WatchdogDecision(WatchdogAction.None);
         }
 
-        if (idleFor >= FrameStaleThreshold && !IsInCooldown(sinceLastForcedReconnect, FrameStaleThreshold))
+        if (idleFor >= FrameStaleThreshold
+            && sinceUnansweredProbe >= ProbeResponseWindow
+            && !IsInCooldown(sinceLastForcedReconnect, FrameStaleThreshold))
         {
             return new WatchdogDecision(
                 WatchdogAction.ForceReconnect,

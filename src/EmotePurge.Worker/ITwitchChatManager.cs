@@ -98,6 +98,9 @@ public interface ITwitchChatManager
     // bei denen TwitchLib selbst kein OnDisconnected feuert.
     bool IsConnected { get; }
 
+    /// <summary>The number of the current client, counted up by every rebuild attempt.</summary>
+    int ClientGeneration { get; }
+
     DateTime? LastMessageReceivedUtc { get; }
 
     // Any received IRC line, not just chat: includes Twitch's ~5-minute server PING and the PONG

@@ -58,8 +58,9 @@ public class TwitchConnectionWatchdog(
 
     private readonly TwitchReconnectBackoffPolicy _backoff = new();
 
+    private readonly TwitchProbeLog _probes = new();
+
     private DateTime? _lastForcedReconnectUtc;
-    private DateTime? _lastProbeUtc;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -110,16 +111,19 @@ public class TwitchConnectionWatchdog(
     private async Task TickAsync(CancellationToken ct)
     {
         var now = DateTime.UtcNow;
+        var generation = twitchChatManager.ClientGeneration;
+        var lastFrame = twitchChatManager.LastFrameReceivedUtc;
         var decision = TwitchWatchdogPolicy.Decide(
             twitchChatManager.IsConnected,
             Elapsed(now, twitchChatManager.ConnectAttemptedUtc),
-            Elapsed(now, twitchChatManager.LastFrameReceivedUtc),
-            Elapsed(now, _lastProbeUtc),
+            Elapsed(now, lastFrame),
+            Elapsed(now, _probes.LastProbeUtc),
+            Elapsed(now, _probes.FirstUnanswered(generation, lastFrame)),
             Elapsed(now, _lastForcedReconnectUtc));
 
         if (decision.Action == WatchdogAction.Probe)
         {
-            _lastProbeUtc = now;
+            _probes.RecordProbe(generation, now, lastFrame);
             await twitchChatManager.SendLivenessProbeAsync(ct);
             return;
         }

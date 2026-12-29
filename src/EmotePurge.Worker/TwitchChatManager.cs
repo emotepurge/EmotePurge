@@ -208,6 +208,8 @@ public class TwitchChatManager(
 
     public bool IsConnected => Volatile.Read(ref _connected) == 1;
 
+    public int ClientGeneration => Volatile.Read(ref _clientGeneration);
+
     // Test access to the current client and the tracker (InternalsVisibleTo the worker tests only).
     internal TwitchClient CurrentClient => _client;
 
