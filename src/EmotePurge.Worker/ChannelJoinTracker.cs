@@ -59,6 +59,14 @@ public sealed class ChannelJoinTracker
     /// </summary>
     public static readonly TimeSpan PartEchoGrace = TimeSpan.FromSeconds(10);
 
+    /// <summary>
+    /// How long a queued JOIN keeps the convergence net from queueing the channel again. Every normal
+    /// outcome clears the mark long before (confirmation, failure or timeout, disconnect, part); this is
+    /// only the backstop for a JOIN TwitchLib drops without telling anyone, so no channel can stay
+    /// un-retried. Generous because TwitchLib sends one unanswered JOIN per ~6 s.
+    /// </summary>
+    public static readonly TimeSpan JoinQueuedLimit = TimeSpan.FromMinutes(10);
+
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.OrdinalIgnoreCase);
 
@@ -125,9 +133,48 @@ public sealed class ChannelJoinTracker
 
                 entry.RunningSince = null;
                 entry.AttemptOpen = false;
+                entry.JoinQueuedAt = null;
             }
 
             _pendingParts.Clear();
+        }
+    }
+
+    /// <summary>A JOIN for the channel was handed to TwitchLib, which may queue it behind others.</summary>
+    public void MarkJoinQueued(string name, DateTimeOffset now)
+    {
+        lock (_gate)
+        {
+            if (_entries.TryGetValue(name, out var entry))
+            {
+                entry.JoinQueuedAt = now;
+            }
+        }
+    }
+
+    /// <summary>The handover to TwitchLib failed: nothing is queued.</summary>
+    public void ClearJoinQueued(string name)
+    {
+        lock (_gate)
+        {
+            if (_entries.TryGetValue(name, out var entry))
+            {
+                entry.JoinQueuedAt = null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a JOIN handed to TwitchLib has had no outcome yet and is younger than
+    /// <see cref="JoinQueuedLimit"/>.
+    /// </summary>
+    public bool IsJoinQueued(string name, DateTimeOffset now)
+    {
+        lock (_gate)
+        {
+            return _entries.TryGetValue(name, out var entry)
+                && entry.JoinQueuedAt is { } queuedAt
+                && now - queuedAt < JoinQueuedLimit;
         }
     }
 
@@ -157,6 +204,7 @@ public sealed class ChannelJoinTracker
             if (_entries.TryGetValue(name, out var entry))
             {
                 entry.AttemptOpen = false;
+                entry.JoinQueuedAt = null;
             }
 
             _pendingParts[name] = new PendingPart(now, EchoSuppressed: false);
@@ -175,6 +223,7 @@ public sealed class ChannelJoinTracker
             if (_entries.TryGetValue(name, out var entry))
             {
                 entry.AttemptOpen = false;
+                entry.JoinQueuedAt = null;
             }
         }
     }
@@ -211,6 +260,7 @@ public sealed class ChannelJoinTracker
             entry.Reason = null;
             entry.HasConcreteReason = false;
             entry.AttemptOpen = false;
+            entry.JoinQueuedAt = null;
             return true;
         }
     }
@@ -237,6 +287,7 @@ public sealed class ChannelJoinTracker
                 entry.AccruedSeconds = 0;
                 entry.RunningSince = _connected ? now : null;
                 entry.AttemptOpen = false;
+                entry.JoinQueuedAt = null;
             }
         }
     }
@@ -277,6 +328,9 @@ public sealed class ChannelJoinTracker
             {
                 return JoinFailureOutcome.Ignored;
             }
+
+            // Any reported outcome ends the wait for this JOIN: the next convergence pass may retry.
+            entry.JoinQueuedAt = null;
 
             var concrete = reason != TwitchJoinFailureReasons.NoConfirmation;
             if (!concrete && entry.HasConcreteReason)
@@ -385,6 +439,8 @@ public sealed class ChannelJoinTracker
         public bool AttemptOpen { get; set; }
 
         public bool HasConcreteReason { get; set; }
+
+        public DateTimeOffset? JoinQueuedAt { get; set; }
 
         public void Freeze(DateTimeOffset now)
         {

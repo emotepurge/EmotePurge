@@ -649,6 +649,17 @@ public class TwitchChatManager(
 
         try
         {
+            // TwitchLib does not deduplicate against its own join queue, which only advances on a
+            // confirmation or a ~5 s timeout. Without this the convergence net would queue every
+            // unconfirmed channel again each pass, and a connection that recovers would send the whole
+            // backlog past our pacing (#554). Only the net: a command or a rejoin round is a new wish.
+            if (source == TwitchJoinSource.ConvergenceNet
+                && _tracker.IsJoinQueued(channelName, _time.GetUtcNow()))
+            {
+                logger.LogDebug("JOIN for {Channel} skipped — one is still queued or in flight.", channelName);
+                return;
+            }
+
             var sinceLastJoin = DateTime.UtcNow - _lastJoinIssuedUtc;
             if (sinceLastJoin < MinIntervalBetweenJoins)
             {
@@ -684,6 +695,9 @@ public class TwitchChatManager(
             // promise — the seconds the final usage flush needs (#122); without the timeout a
             // single stuck send would hold _joinGate for good and with it every Redis JOIN and the
             // periodic 7TV resync, on top of the rebuild loop itself.
+            // Marked before the call: an idle queue sends inside it, and the outcome may clear the mark
+            // before it returns.
+            _tracker.MarkJoinQueued(channelName, _time.GetUtcNow());
             await _client.JoinChannelAsync(channelName).WaitAsync(JoinSendTimeout, ct);
         }
         catch (OperationCanceledException)
@@ -706,6 +720,7 @@ public class TwitchChatManager(
         }
         catch (Exception ex)
         {
+            _tracker.ClearJoinQueued(channelName);
             // Must not abort the caller's loop (boot recovery, rejoin, periodic resync).
             logger.LogWarning(ex, "Join fehlgeschlagen für {Channel} — wird beim nächsten Reconnect nachgeholt.", channelName);
         }

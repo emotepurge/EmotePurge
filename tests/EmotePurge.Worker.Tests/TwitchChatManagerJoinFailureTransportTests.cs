@@ -457,6 +457,26 @@ public class TwitchChatManagerJoinFailureTransportTests
         Assert.DoesNotContain("PING :tmi.twitch.tv", h.Transport.Sent);
     }
 
+    // #554: TwitchLib's join queue does not deduplicate, so the convergence net must not queue a
+    // channel that is already waiting behind another unanswered JOIN.
+    [Fact]
+    public async Task EnsureJoined_DoesNotQueueAChannelTwice_WhileItsJoinIsStillWaiting()
+    {
+        await using var h = await Harness.StartAsync();
+        await h.Manager.JoinChannelAsync(ChannelA); // on the wire, unanswered
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await h.Manager.EnsureJoinedAsync(ChannelB, h.Manager.CaptureLeaveStamp());
+        }
+
+        await h.Transport.ReceiveAsync(h.NamesEnd(ChannelA)); // the queue advances
+        await h.WaitUntilAsync(() => h.Transport.JoinsSentFor(ChannelB) == 1);
+        await h.Transport.ReceiveAsync(h.NamesEnd(ChannelB)); // a second queued JOIN would go out here
+        await Task.Delay(100);
+
+        Assert.Equal(1, h.Transport.JoinsSentFor(ChannelB));
+    }
+
     [Fact]
     public async Task AFailureOfAReplacedClient_BooksNothing()
     {

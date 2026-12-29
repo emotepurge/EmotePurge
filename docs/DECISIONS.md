@@ -24,6 +24,8 @@ Revises the 2026-08-03 entry "`TwitchConnectionWatchdog`: Stale-Erkennung misst 
 
 *Api:* `WorkerHealthStatus.StaleAfterSeconds` goes from 900 to 180. It has to stay above the worker threshold plus the age of the health snapshot (20 s publish interval, 60 s TTL at worst), so a healthy idle connection never reads as stale.
 
+*Join backlog:* the convergence net no longer queues a JOIN for a channel whose previous JOIN has no outcome yet. TwitchLib deduplicates only against joined channels, not against its queue, so a dead connection built an ever-growing backlog that a recovering socket would have sent past the 600 ms pacing. The mark clears on confirmation, failure or timeout, part and disconnect, and expires after 10 minutes so no channel can stay un-retried.
+
 *Rejected:* a fixed-interval PING regardless of traffic (any frame already proves liveness); a lower threshold without a probe (brings back the false positives of 2026-08-03 on quiet nights).
 
 ### 2026-12-18 — npm version comes from `packageManager`, Docker and CI install it
