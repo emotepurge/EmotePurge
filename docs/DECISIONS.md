@@ -10,6 +10,16 @@ Zwei Dinge sind beim Verschieben hinzugekommen, beide außerhalb des historische
 
 ---
 
+### 2026-12-29 — Dependabot skips TypeScript and Microsoft.Extensions majors
+
+**Betrifft:** `.github/dependabot.yml`
+
+Dependabot no longer proposes major versions of `typescript` or `Microsoft.Extensions.*`; minor and patch updates keep coming.
+
+- *TypeScript:* `@angular/build` 22.3.x has the peer range `typescript >=6.0 <6.1`, so a 7.x bump fails `npm ci` with `ERESOLVE` (#549). Lift with the Angular release that accepts TypeScript 7.
+- *Microsoft.Extensions.\*:* 11.x on a net10.0 solution either fails restore with `NU1605` package downgrade (#543, #553) or restores green and mixes majors (#542, #551, #552). Both belong to the .NET 11 upgrade, which lifts the rule.
+- Dependabot closed #544 (Microsoft.Playwright, renewer) on 2026-12-18 and there is no successor. The open .NET 11 PRs filling `open-pull-requests-limit: 5` are a plausible cause, not a proven one.
+
 ### 2026-12-29 — The worker probes an idle Twitch IRC connection and gives up after 120 s
 
 **Betrifft:** `src/EmotePurge.Worker/TwitchWatchdogPolicy.cs` · `src/EmotePurge.Worker/TwitchProbeLog.cs` · `src/EmotePurge.Worker/TwitchConnectionWatchdog.cs` · `src/EmotePurge.Worker/TwitchChatManager.cs` · `src/EmotePurge.Worker/ITwitchChatManager.cs` · `src/EmotePurge.Api/Health/WorkerHealthStatus.cs` · `src/EmotePurge.Core/Services/IWorkerHealthReader.cs`
