@@ -13,7 +13,7 @@
     <!-- Transitive via TwitchLib.Client, referenced explicitly because TwitchChatManager
          constructs ClientOptions with NoReconnectionPolicy directly (see the comment in
          CreateClient) — that type lives here, not in TwitchLib.Client. -->
-    <PackageReference Include="TwitchLib.Communication" Version="2.0.1" />
+    <PackageReference Include="TwitchLib.Communication" Version="2.0.2" />
   </ItemGroup>
 
   <ItemGroup>
