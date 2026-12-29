@@ -698,9 +698,17 @@ public class TwitchChatManager(
             // single stuck send would hold _joinGate for good and with it every Redis JOIN and the
             // periodic 7TV resync, on top of the rebuild loop itself.
             // Marked before the call: an idle queue sends inside it, and the outcome may clear the mark
-            // before it returns.
-            _tracker.MarkJoinQueued(channelName, _time.GetUtcNow());
-            await _client.JoinChannelAsync(channelName).WaitAsync(JoinSendTimeout, ct);
+            // before it returns. Not marked when TwitchLib lists the channel as joined (also while our
+            // PART for it is still being sent): it then returns without queueing anything, no outcome
+            // would ever clear the mark, and the convergence net would be held back for nothing.
+            var client = _client;
+            if (!client.JoinedChannels.Any(
+                joined => joined.Channel.Equals(channelName, StringComparison.OrdinalIgnoreCase)))
+            {
+                _tracker.MarkJoinQueued(channelName, _time.GetUtcNow());
+            }
+
+            await client.JoinChannelAsync(channelName).WaitAsync(JoinSendTimeout, ct);
         }
         catch (OperationCanceledException)
         {

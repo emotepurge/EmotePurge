@@ -22,6 +22,9 @@ internal sealed class FakeIrcTransport : IClient
 
     public IReadOnlyCollection<string> Sent => _sent;
 
+    // When set, a PART send stays pending until this completes — a send still in progress.
+    public Task? HoldPartSends { get; set; }
+
     public event AsyncEventHandler<OnConnectedEventArgs>? OnConnected;
 
     public event AsyncEventHandler<OnDisconnectedEventArgs>? OnDisconnected;
@@ -69,7 +72,9 @@ internal sealed class FakeIrcTransport : IClient
     public Task<bool> SendAsync(string message)
     {
         _sent.Enqueue(message);
-        return Task.FromResult(true);
+        return HoldPartSends is { } hold && message.StartsWith("PART ", StringComparison.Ordinal)
+            ? hold.ContinueWith(_ => true, TaskScheduler.Default)
+            : Task.FromResult(true);
     }
 
     // One line (or several, CRLF separated) arriving from "Twitch".

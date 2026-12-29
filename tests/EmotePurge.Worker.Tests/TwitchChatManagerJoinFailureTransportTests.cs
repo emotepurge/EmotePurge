@@ -118,6 +118,32 @@ public class TwitchChatManagerJoinFailureTransportTests
             h.Events.Where(l => l.Message.Contains(ChannelA)).Select(l => l.EventId));
     }
 
+    // Re-activated while our PART is still being sent: TwitchLib still lists the channel (it removes it after
+    // the send) and drops the JOIN, so nothing is queued and the convergence net must not be held back (#554).
+    [Fact]
+    public async Task ReactivationWhileThePartIsStillBeingSent_LeavesNoQueuedMark()
+    {
+        await using var h = await Harness.StartAsync();
+        await h.Manager.JoinChannelAsync(ChannelA);
+        await h.Transport.ReceiveAsync(h.JoinEcho(ChannelA));
+        await h.Transport.ReceiveAsync(h.NamesEnd(ChannelA));
+        var partSend = new TaskCompletionSource();
+        h.Transport.HoldPartSends = partSend.Task;
+        var leave = h.Manager.LeaveChannelAsync(ChannelA);
+
+        await h.Manager.JoinChannelAsync(ChannelA);
+
+        Assert.Equal(1, h.Transport.JoinsSentFor(ChannelA));
+        Assert.False(h.Manager.Tracker.IsJoinQueued(ChannelA, h.Clock.GetUtcNow()));
+
+        // Once the PART is out and echoed, the next convergence pass really joins.
+        partSend.SetResult();
+        await leave;
+        await h.Transport.ReceiveAsync(h.PartEcho(ChannelA));
+        await h.Manager.EnsureJoinedAsync(ChannelA, h.Manager.CaptureLeaveStamp());
+        await h.WaitUntilAsync(() => h.Transport.JoinsSentFor(ChannelA) == 2);
+    }
+
     [Fact]
     public async Task TheFailureCallbackWithDetails_BooksNothing()
     {
