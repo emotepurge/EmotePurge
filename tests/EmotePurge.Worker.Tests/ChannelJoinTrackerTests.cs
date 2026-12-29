@@ -769,11 +769,31 @@ public class ChannelJoinTrackerTests
                 tracker.ClearJoinQueued("a");
                 break;
             default:
-                now += ChannelJoinTracker.JoinQueuedLimit;
+                now += ChannelJoinTracker.JoinQueuedMinimum;
                 break;
         }
 
         Assert.False(tracker.IsJoinQueued("a", now));
     }
-}
 
+    // One unanswered JOIN costs ~6 s, so the tail of a long queue waits longer than the 10 min minimum and must
+    // stay marked until its own turn has passed (#554).
+    [Fact]
+    public void JoinQueued_BehindALongQueue_OutlivesTheMinimum()
+    {
+        var now = new DateTimeOffset(2026, 12, 29, 12, 0, 0, TimeSpan.Zero);
+        var tracker = new ChannelJoinTracker();
+        for (var i = 0; i < 150; i++)
+        {
+            tracker.RecordIntent($"c{i}", now);
+            tracker.MarkJoinQueued($"c{i}", now);
+        }
+
+        var minimum = now + ChannelJoinTracker.JoinQueuedMinimum;
+        Assert.False(tracker.IsJoinQueued("c0", minimum));
+
+        var turnOfTheLast = now + 150 * ChannelJoinTracker.JoinQueuedPerJoin;
+        Assert.True(tracker.IsJoinQueued("c149", turnOfTheLast));
+        Assert.False(tracker.IsJoinQueued("c149", turnOfTheLast + ChannelJoinTracker.JoinQueuedMargin));
+    }
+}
