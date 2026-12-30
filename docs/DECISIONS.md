@@ -10,6 +10,31 @@ Zwei Dinge sind beim Verschieben hinzugekommen, beide außerhalb des historische
 
 ---
 
+### 2026-12-30 — A 429 is ours only if it carries our error code
+
+**Betrifft:** `web/src/app/core/seven-tv/seven-tv-restore.service.ts` · `web/src/app/core/seven-tv/seven-tv-import.service.ts` · `web/src/app/core/seven-tv/seven-tv-undo.service.ts` · `web/src/app/features/wishes/wish-usage.ts`
+
+A proxy in front of the API can answer 429 with an HTML body and no `Retry-After`. Where the frontend draws a conclusion from a 429 of our own API, it reads the `errorCode` (`apiErrorCode`), never the bare status.
+
+- *Resync after a restore, import or undo:* only `resync_cooldown_active` means "a sync just ran or will run". Any other 429, including our general `rate_limit_exceeded`, is a failed trigger like a 503.
+- *Usage of a wish row:* only `rate_limit_exceeded` replaces the value with "later" for five minutes. Any other 429 keeps the last value and retries after one minute.
+- *Not affected:* places that already treat 429 like 503 (`classifySyncInSetFailure`, the ownership and set reads) or only translate it (`apiErrorTranslationKey`), and every 429 from 7TV, which has its own rules.
+
+### 2026-12-30 — Only a 401 on `/api/auth/me` means "not signed in"
+
+**Betrifft:** `web/src/app/core/auth/auth.service.ts` · `web/src/app/core/auth/auth-unavailable.ts` · `web/src/app/core/http/retry-transient.ts` · `web/src/app/features/unavailable/unavailable-page.ts` · `web/src/app/shared/ui/account-menu.ts` · `web/src/app/app.config.ts` · `web/src/app/app.routes.ts`
+
+`AuthService.ensureLoaded()` used to turn every error into "no user" and cache it. When the reverse proxy throttled a burst of reloads, a signed-in user ended up on `/welcome` or `/login` and looked signed out.
+
+- *Contract:* `ensureLoaded()` emits the user, or `null` for a 401 and nothing else. The API answers every anonymous call to `/me` with 401. Any other failure errors, is kept in `loadError()` and is not cached: `isResolved()` stays false and the next call asks again. Concurrent callers share one request.
+- *Retries:* status 0, 429 and 5xx are repeated after 0.5 s and 1.5 s. A longer `Retry-After` (seconds or HTTP date) replaces the pause. No repeat starts later than 4 s after the first attempt did, request time included; otherwise the error stands at once.
+- *Deadline:* one request may take 10 s and then counts as status 0, "can't reach the server". That is past the 4 s window, so a stalled request is not repeated, and the whole attempt ends after 14 s at the latest.
+- *Lasting failure:* the guards do not handle it. The router's navigation error handler shows `/unavailable` in place of the page, with `browserUrl` set to the requested URL, so the address bar, a reload and a deep link stay intact. While that page is up, every other navigation error (a lazy chunk that does not load) ends there too, because the router would otherwise put the internal route into the address bar. A reload that then gets a real 401 is an ordinary redirect: `/login` in the address bar, the requested URL stashed. The page shows the existing offline, rate-limit or server message and a retry button. It stands outside the shell and has no account menu, because both would immediately ask `/me` again.
+- *Public pages* (`/welcome`, `/login`, imprint, privacy, contact) never waited for `/me` and still do not. The account menu there offers theme and language once `/me` has failed.
+- *Account deletion:* unchanged. The retries apply to the `GET` only.
+
+*Rejected:* a branch in each of the eight guards (a new guard that forgets it leaves a blank page), and an error overlay in the root component (when the first navigation fails, the router resets the address to `/`, which loses the deep link).
+
 ### 2026-12-29 — Dependabot skips TypeScript and Microsoft.Extensions majors
 
 **Betrifft:** `.github/dependabot.yml`

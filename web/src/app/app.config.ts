@@ -9,6 +9,7 @@ import {
   provideRouter,
   withComponentInputBinding,
   withInMemoryScrolling,
+  withNavigationErrorHandler,
   withRouterConfig,
 } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
@@ -16,6 +17,7 @@ import { provideTransloco, TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 
 import { routes } from './app.routes';
+import { redirectToUnavailable } from './core/auth/auth-unavailable';
 import { apiAuthInterceptor } from './core/http/api-auth.interceptor';
 import { LanguageService, resolveInitialLang, SUPPORTED_LANGS } from './core/i18n/language.service';
 import { TranslocoHttpLoader } from './transloco-loader';
@@ -37,6 +39,8 @@ export const ROUTER_FEATURES = [
   // landing page's anchor nav did nothing. scrollPositionRestoration also puts route changes
   // back at the top instead of keeping the previous page's scroll offset.
   withInMemoryScrolling({ anchorScrolling: 'enabled', scrollPositionRestoration: 'enabled' }),
+  // A guard that cannot find out who is asking errors; without this the outlet would stay blank.
+  withNavigationErrorHandler(redirectToUnavailable),
 ];
 
 export const appConfig: ApplicationConfig = {

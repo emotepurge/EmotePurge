@@ -537,6 +537,16 @@ describe('SevenTvImportService', () => {
     expect(service.syncReport()).toBe('succeeded');
   });
 
+  it('reads a 429 without our cooldown code as a failed resync', () => {
+    service.startImport(TARGET_B, CHANNEL_ORIGIN, addPlan(ROWS));
+    runTwoRowsToDone();
+
+    httpMock.expectOne(SYNC_IMPORTED_B).flush(null, { status: 204, statusText: 'No Content' });
+    httpMock.expectOne(RESYNC_B).flush('<html>', { status: 429, statusText: 'Too Many' });
+
+    expect(service.resyncTrigger()).toBe('failed');
+  });
+
   it('re-sends a failed report against the current run on retrySyncReport()', () => {
     service.startImport(TARGET_B, CHANNEL_ORIGIN, addPlan(ROWS));
     runTwoRowsToDone();
@@ -1180,7 +1190,9 @@ describe('SevenTvImportService', () => {
         expect(service.run()?.removalReport).toBe('idle');
         httpMock.expectNone(SYNC_DELETED_B);
         httpMock.expectOne(SYNC_IMPORTED_B).flush(null, { status: 204, statusText: 'OK' });
-        httpMock.expectOne(RESYNC_B).flush(null, { status: 429, statusText: 'Too Many Requests' });
+        httpMock
+          .expectOne(RESYNC_B)
+          .flush({ errorCode: 'resync_cooldown_active' }, { status: 429, statusText: 'Too Many' });
 
         expect(service.resyncTrigger()).toBe('cooldown');
         expect(service.run()?.phase).toBe('closed');

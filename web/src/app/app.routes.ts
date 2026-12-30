@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 
 import { adminGuard } from './core/auth/admin.guard';
+import { UNAVAILABLE_PATH, unavailableGuard } from './core/auth/auth-unavailable';
 import { authGuard } from './core/auth/auth.guard';
 import { homeGuard } from './core/auth/home.guard';
 import { channelManageGuard } from './core/channels/channel-manage.guard';
@@ -9,6 +10,7 @@ import { channelWishesGuard } from './core/channels/channel-wishes.guard';
 import { usageStatsAccessGuard } from './core/channels/usage-stats-access.guard';
 import { voteSessionAccessGuard } from './core/voting/vote-session-access.guard';
 import { LoginPage } from './features/login/login-page';
+import { UnavailablePage } from './features/unavailable/unavailable-page';
 
 export const routes: Routes = [
   {
@@ -17,6 +19,9 @@ export const routes: Routes = [
     loadComponent: () => import('./features/landing/landing-page').then((m) => m.LandingPage),
   },
   { path: 'login', component: LoginPage },
+  // Shown in place of a page whose guard could not reach /api/auth/me; the address bar keeps the
+  // requested URL. Not lazy: its chunk would have to come from the server that is not answering.
+  { path: UNAVAILABLE_PATH, component: UnavailablePage, canActivate: [unavailableGuard] },
   {
     // Operator-supplied imprint/privacy (issue #247): reachable without being logged in, outside
     // every auth guard, and outside the app shell — same reasoning as 'welcome'/'login' above.

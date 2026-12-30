@@ -308,8 +308,8 @@ export class AppShell {
     // a logged-in user landing directly on a usage-stats or vote-session deep link never gets
     // currentUser populated, and the header wrongly shows "Login" despite a valid session cookie.
     // ensureLoaded() is idempotent (cached via an internal isLoaded flag), so this never causes a
-    // duplicate /api/auth/me call when authGuard also runs.
-    this.authService.ensureLoaded().subscribe();
+    // duplicate /api/auth/me call when authGuard also runs. A failure is the guards' to report.
+    this.authService.ensureLoaded().subscribe({ error: () => undefined });
 
     // A panel left open when the stream recovers would keep liveHintOpen true, and the next
     // exhaustion in the same session would remount the block already expanded — a dialog opening

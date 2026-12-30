@@ -62,6 +62,14 @@ describe('homeGuard', () => {
     expect(router.serializeUrl(outcome as UrlTree)).toBe('/welcome');
   });
 
+  it('does not take a failing /me for an anonymous visitor', async () => {
+    const result = firstValueFrom(runGuard());
+    httpMock.expectOne('/api/auth/me').flush(null, { status: 403, statusText: 'Forbidden' });
+
+    // The router's error handler turns this into the retry page (auth-unavailable.ts).
+    await expect(result).rejects.toMatchObject({ status: 403 });
+  });
+
   it('resolves the session once and reuses it on a second run', async () => {
     const first = firstValueFrom(runGuard());
     httpMock.expectOne('/api/auth/me').flush({

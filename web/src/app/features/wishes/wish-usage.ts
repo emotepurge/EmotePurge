@@ -3,12 +3,16 @@ import { signal } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import type { SparklinePoint } from '../../shared/emotes/usage-series';
+import { apiErrorCode } from '../../core/i18n/api-error';
 import type { Wish, WishDetail, WishUsage } from '../../core/wishes/wish.model';
 
 /** How long a loaded usage value stands (plan 2.4, Sol-R2-P2-6): it hangs on the clock, not the key. */
 export const WISH_USAGE_TTL_MS = 5 * 60_000;
 
-/** After a failed reload the old value stays and the next attempt is due after this long. */
+/**
+ * After a failed reload the old value stays and the next attempt is due after this long. A 429 that
+ * is not our own limiter's counts as one.
+ */
 export const WISH_USAGE_RETRY_MS = 60_000;
 
 /** A line needs a shape: with one or two points only the numbers speak. */
@@ -16,7 +20,7 @@ const MIN_POINTS_FOR_LINE = 3;
 
 /** What the row may show of a wish's usage. */
 export interface WishUsageBlock {
-  /** `limited`: the server answered 429, the row says "later". `none` is never handed to a row. */
+  /** `limited`: our API's rate limit refused, the row says "later". `none` never reaches a row. */
   readonly state: 'ready' | 'limited';
   readonly usage: WishUsage | null;
 }
@@ -74,6 +78,12 @@ export function usageSeries(usage: WishUsage): SparklinePoint[] | null {
     return null;
   }
   return daily.map((day) => ({ date: day.date, useCount: day.useCount }));
+}
+
+/** Our API's own limiter, which names itself. A 429 without its code comes from a proxy in front of
+ *  the API and says nothing about this read's budget: a failed reload like a 503. */
+function isOwnRateLimit(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && apiErrorCode(error) === 'rate_limit_exceeded';
 }
 
 /**
@@ -220,7 +230,7 @@ export class WishUsageStore {
         const status = error instanceof HttpErrorResponse ? error.status : 0;
         if (status === 404) {
           this.store(id, this.settled(key, null, 'none', WISH_USAGE_TTL_MS));
-        } else if (status === 429) {
+        } else if (isOwnRateLimit(error)) {
           this.store(id, this.settled(key, null, 'limited', WISH_USAGE_TTL_MS));
         } else {
           // The old value of the same key stays; the next attempt is due after a short while.

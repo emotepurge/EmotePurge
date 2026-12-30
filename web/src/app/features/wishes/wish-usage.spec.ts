@@ -279,15 +279,34 @@ describe('WishUsageStore', () => {
     expect(fetches).toHaveLength(1);
   });
 
-  it('says "later" for a 429 and does not hammer', () => {
+  it('says "later" for a 429 of our own limiter and does not hammer', () => {
     const w = wish();
     store.setVisible(w, true);
-    fetches[0].answer.error(new HttpErrorResponse({ status: 429 }));
+    fetches[0].answer.error(
+      new HttpErrorResponse({ status: 429, error: { errorCode: 'rate_limit_exceeded' } }),
+    );
 
     expect(store.blockFor(w)).toEqual({ state: 'limited', usage: null });
     store.tick();
     store.sync([w]);
     expect(fetches).toHaveLength(1);
+  });
+
+  it('treats a 429 from in front of the API like any failed reload: value kept, retried soon', () => {
+    const w = wish();
+    store.setVisible(w, true);
+    answer(0, usage(10));
+    now += WISH_USAGE_TTL_MS;
+    store.tick();
+
+    fetches[1].answer.error(
+      new HttpErrorResponse({ status: 429, error: '<html>429 Too Many Requests</html>' }),
+    );
+    expect(store.blockFor(w)?.usage?.total).toBe(10);
+
+    now += WISH_USAGE_RETRY_MS;
+    store.tick();
+    expect(fetches).toHaveLength(3);
   });
 
   it('counts only the youngest request of a row', () => {

@@ -2693,6 +2693,10 @@
       "rateLimited": "Zu viele Anfragen in kurzer Zeit. Warte einen Moment und versuch es erneut.",
       "server": "Auf dem Server ist ein Fehler aufgetreten. Bitte versuch es später erneut."
     },
+    "unavailable": {
+      "title": "Die Seite konnte nicht geladen werden",
+      "retry": "Erneut versuchen"
+    },
     "api": {
       "invalid_channel_name": "Ungültiger Channel-Name.",
       "invalid_channel_or_session_id": "Ungültiger Channel- oder Abstimmungs-Identifier.",

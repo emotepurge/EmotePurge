@@ -21,7 +21,7 @@ import {
 } from './seven-tv-delete.service';
 import { ADD_EMOTE_MUTATION } from './seven-tv-add-emote';
 import { SevenTvEmoteSetService } from './seven-tv-emote-set.service';
-import { ResyncTriggerState } from './seven-tv-restore.service';
+import { ResyncTriggerState, resyncFailureState } from './seven-tv-restore.service';
 import {
   RunOperation,
   RunQueueEmote,
@@ -967,9 +967,7 @@ export class SevenTvImportService {
     this.channelService.resync(channelName).subscribe({
       next: () => this.patchRun(runId, { resyncTrigger: 'succeeded' }),
       error: (error: HttpErrorResponse) =>
-        // 429 = the per-channel cooldown: a sync just ran or will run — "coming on its own",
-        // reported as such rather than as an error.
-        this.patchRun(runId, { resyncTrigger: error.status === 429 ? 'cooldown' : 'failed' }),
+        this.patchRun(runId, { resyncTrigger: resyncFailureState(error) }),
     });
   }
 

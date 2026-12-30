@@ -2693,6 +2693,10 @@
       "rateLimited": "Too many requests in a short time. Wait a moment and try again.",
       "server": "The server ran into an error. Please try again later."
     },
+    "unavailable": {
+      "title": "This page couldn't be loaded",
+      "retry": "Try again"
+    },
     "api": {
       "invalid_channel_name": "Invalid channel name.",
       "invalid_channel_or_session_id": "Invalid channel or voting session identifier.",

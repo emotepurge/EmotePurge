@@ -1,8 +1,9 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { catchError, Observable, of, tap, throwError } from 'rxjs';
+import { catchError, Observable, of, shareReplay, tap, throwError, timeout } from 'rxjs';
 
+import { retryTransient } from '../http/retry-transient';
 import { isUnknownOutcome } from '../http/unknown-outcome';
 import { apiErrorCode, apiErrorTranslationKey } from '../i18n/api-error';
 import { ChannelService } from '../channels/channel.service';
@@ -26,6 +27,14 @@ export type DeletionState =
   | { status: 'unconfirmed' }
   | { status: 'mismatch' };
 
+/**
+ * How long one /api/auth/me request may take. Without a deadline a stalled one would hold every later
+ * navigation too, because they share it. The answer is a few hundred bytes from a server that needs
+ * no third party for it, so 10 s leaves a slow mobile connection plenty of room. It is longer than
+ * `retryTransient`'s window on purpose: a request that ran into it is never repeated on its own.
+ */
+export const ME_TIMEOUT_MS = 10_000;
+
 const RETURN_URL_STORAGE_KEY = 'ep_return_url';
 
 @Injectable({ providedIn: 'root' })
@@ -43,6 +52,9 @@ export class AuthService {
 
   readonly currentUser = signal<AuthUser | null>(null);
   private readonly isLoaded = signal(false);
+  private readonly loadFailure = signal<HttpErrorResponse | null>(null);
+  /** The /api/auth/me request on its way, shared by every caller that asks meanwhile. */
+  private pendingLoad: Observable<AuthUser | null> | null = null;
   private readonly loginNotice = signal<LoginNotice | null>(null);
   private readonly deletion = signal<DeletionState>({ status: 'idle' });
   /**
@@ -69,30 +81,73 @@ export class AuthService {
   readonly pendingLoginNotice = this.loginNotice.asReadonly();
 
   /**
-   * False until /api/auth/me has answered once, whichever way it answered. `currentUser()` alone
+   * False until /api/auth/me has answered once: with a user or with a 401. A failed request is not
+   * an answer (see loadError). `currentUser()` alone
    * cannot express this: it is null both before the request and for a logged-out visitor, and the
    * account menu has to draw a different trigger for each — a gear appearing and then flipping to
    * an avatar is a visible swap in the middle of the header.
    */
   readonly isResolved = this.isLoaded.asReadonly();
 
-  /** Fetches /api/auth/me once and caches the result in `currentUser` until logout/401. */
+  /**
+   * Why the last attempt to load /api/auth/me ended without an answer, null when there is none to
+   * report. It stands until an answer arrives, not merely until the next attempt starts, so what
+   * depends on it does not flicker during a retry.
+   */
+  readonly loadError = this.loadFailure.asReadonly();
+
+  /**
+   * Fetches /api/auth/me once and caches the answer in `currentUser` until logout/401. Concurrent
+   * callers share one request.
+   *
+   * Only a 401 means "not signed in" (null). Every other failure errors, after a few short repeats
+   * for a transient one: "signed out" would send a signed-in user to the landing or login page
+   * because a proxy throttled a burst of reloads. The failure is not cached, the next call asks
+   * again. Guards let the error through: auth-unavailable.ts turns it into the retry page.
+   */
   ensureLoaded(): Observable<AuthUser | null> {
     if (this.isLoaded()) {
       return of(this.currentUser());
     }
 
-    return this.http.get<AuthUser>('/api/auth/me').pipe(
-      catchError(() => of(null)),
-      tap((user) => {
-        if (user) {
-          this.deletionConfirmed = false;
-          this.deletionUnresolved = false;
-        }
-        this.currentUser.set(user);
-        this.isLoaded.set(true);
+    this.pendingLoad ??= this.http.get<AuthUser>('/api/auth/me').pipe(
+      timeout({
+        first: ME_TIMEOUT_MS,
+        // Status 0, "the request never reached a server", as in timeoutReportAttempt.
+        with: () =>
+          throwError(
+            () =>
+              new HttpErrorResponse({
+                status: 0,
+                statusText: `No answer within ${ME_TIMEOUT_MS} ms`,
+                url: '/api/auth/me',
+              }),
+          ),
       }),
+      retryTransient(),
+      catchError((error: HttpErrorResponse) =>
+        error.status === 401 ? of(null) : throwError(() => error),
+      ),
+      tap({
+        next: (user) => {
+          this.pendingLoad = null;
+          if (user) {
+            this.deletionConfirmed = false;
+            this.deletionUnresolved = false;
+          }
+          this.currentUser.set(user);
+          this.loadFailure.set(null);
+          this.isLoaded.set(true);
+        },
+        error: (error: HttpErrorResponse) => {
+          this.pendingLoad = null;
+          this.loadFailure.set(error);
+        },
+      }),
+      // refCount off: a superseded navigation must not cancel the request others wait for.
+      shareReplay({ bufferSize: 1, refCount: false }),
     );
+    return this.pendingLoad;
   }
 
   /**
@@ -287,6 +342,7 @@ export class AuthService {
       this.loginNotice.set('deletionUnknown');
     }
     this.currentUser.set(null);
+    this.loadFailure.set(null);
     this.isLoaded.set(true);
     this.sevenTvTokenService.clearToken();
     this.channelService.invalidatePermissions();

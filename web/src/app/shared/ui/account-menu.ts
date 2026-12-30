@@ -56,10 +56,10 @@ import { openTypedConfirmDialog } from './typed-confirm-dialog';
         aria-haspopup="dialog"
         [attr.aria-expanded]="isOpen()"
         [attr.aria-label]="triggerLabel()"
-        [disabled]="!authResolved()"
+        [disabled]="!authSettled()"
         (click)="toggle()"
       >
-        @if (!authResolved()) {
+        @if (!authSettled()) {
           <!-- Reserved, silent, letterless: the shape is final, only its content resolves. No
                spinner — it costs one roundtrip, and a spinner in the header would be louder than
                the thing it reports. -->
@@ -252,7 +252,13 @@ export class AccountMenu {
   private readonly deleteAlert = viewChild<ElementRef<HTMLElement>>('deleteAlert');
 
   protected readonly currentUser = this.authService.currentUser;
-  protected readonly authResolved = this.authService.isResolved;
+  /**
+   * Answered, or given up on (`loadError`). In the second case the menu offers what works without an
+   * account, theme and language: a public page must not lose them because /me is failing.
+   */
+  protected readonly authSettled = computed(
+    () => this.authService.isResolved() || this.authService.loadError() !== null,
+  );
   protected readonly wishesAvailable = this.wishSummary.available;
   protected readonly isOpen = signal(false);
   /**
@@ -300,8 +306,9 @@ export class AccountMenu {
 
   constructor() {
     // The landing and login pages render outside AppShell, which is otherwise the only caller.
-    // Idempotent, so the shell's own call is untouched and no second request is made.
-    this.authService.ensureLoaded().subscribe();
+    // Idempotent, so the shell's own call is untouched and no second request is made. A failure is
+    // not this menu's to report (see authSettled).
+    this.authService.ensureLoaded().subscribe({ error: () => undefined });
 
     // An outcome is shown by reopening the panel at its root, wherever the user wandered meanwhile
     // — also for a menu created after the request started, on another page. An effect, so it dies
