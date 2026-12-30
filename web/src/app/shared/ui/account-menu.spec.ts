@@ -272,6 +272,22 @@ describe('AccountMenu', () => {
       expect(menu.trigger().disabled).toBe(false);
     });
 
+    it('offers the preferences, and no account entries, once /me has failed for good', () => {
+      const menu = render();
+      TestBed.inject(HttpTestingController)
+        .expectOne('/api/auth/me')
+        .flush(null, { status: 403, statusText: 'Forbidden' }); // a failure without repeats
+      menu.detect();
+
+      expect(menu.trigger().disabled).toBe(false);
+      expect(menu.trigger().getAttribute('aria-label')).toBe('Einstellungen');
+      menu.trigger().click();
+      menu.detect();
+
+      expect(menu.radio('Sprache wählen', 'Deutsch')).toBeTruthy();
+      expect(menu.hasButton('Logout')).toBe(false);
+    });
+
     it("switches into the preferences view and back without closing, moving focus to each view's entry point", async () => {
       const menu = render();
       menu.resolve(USER);

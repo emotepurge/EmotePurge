@@ -71,8 +71,7 @@ export class LandingPage {
    * while the answer is pending, keep the login buttons: they are the main audience and must see
    * neither a wait nor a flicker; only a logged-in visitor sees the swap, once. The request itself
    * is not started here — `app-account-menu` in the nav calls `ensureLoaded()` and is always
-   * rendered, and `ensureLoaded()` has no in-flight de-duplication, so a second call from this
-   * page would fire /me twice. This only reads the shared signals.
+   * rendered. This only reads the shared signals. A /me that fails counts as "no answer".
    */
   protected readonly loggedIn = computed(
     () => this.authService.isResolved() && this.authService.currentUser() !== null,

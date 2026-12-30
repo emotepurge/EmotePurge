@@ -59,7 +59,7 @@ describe('AuthService', () => {
       expect(emitted).toEqual(USER);
     });
 
-    it('resolves to null and caches that on a request error (e.g. 401)', () => {
+    it('resolves to null and caches that on a 401', () => {
       let emitted: AuthUser | null | undefined;
       service.ensureLoaded().subscribe((user) => (emitted = user));
 
@@ -84,6 +84,103 @@ describe('AuthService', () => {
       // different trigger for each and must not be able to confuse them.
       expect(service.isResolved()).toBe(true);
       expect(service.currentUser()).toBeNull();
+    });
+
+    it('shares one request between concurrent callers', () => {
+      const emitted: (AuthUser | null)[] = [];
+      service.ensureLoaded().subscribe((user) => emitted.push(user));
+      service.ensureLoaded().subscribe((user) => emitted.push(user));
+
+      httpMock.expectOne('/api/auth/me').flush(USER); // expectOne fails on a second request
+
+      expect(emitted).toEqual([USER, USER]);
+    });
+
+    it('keeps the request alive for the next caller when the first one goes away', () => {
+      service.ensureLoaded().subscribe().unsubscribe(); // e.g. a superseded navigation
+
+      let emitted: AuthUser | null | undefined;
+      service.ensureLoaded().subscribe((user) => (emitted = user));
+      httpMock.expectOne('/api/auth/me').flush(USER);
+
+      expect(emitted).toEqual(USER);
+    });
+
+    describe('when /api/auth/me fails without answering', () => {
+      beforeEach(() => vi.useFakeTimers());
+      afterEach(() => vi.useRealTimers());
+
+      function fail(status: number): void {
+        const request = httpMock.expectOne('/api/auth/me');
+        if (status === 0) {
+          request.error(new ProgressEvent('error'), { status: 0, statusText: '' });
+        } else {
+          request.flush('<html>throttled</html>', { status, statusText: 'Nope' });
+        }
+      }
+
+      function failForGood(status: number): void {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          fail(status);
+          vi.advanceTimersByTime(4000);
+        }
+      }
+
+      it('recovers from a throttled burst without the caller noticing', () => {
+        let emitted: AuthUser | null | undefined;
+        service.ensureLoaded().subscribe((user) => (emitted = user));
+
+        fail(429);
+        expect(service.isResolved()).toBe(false);
+        vi.advanceTimersByTime(500);
+        httpMock.expectOne('/api/auth/me').flush(USER);
+
+        expect(emitted).toEqual(USER);
+        expect(service.loadError()).toBeNull();
+      });
+
+      it.each([0, 429, 503])(
+        'passes a lasting %i on instead of reporting "signed out"',
+        (status) => {
+          const next = vi.fn();
+          let error: unknown;
+          service.ensureLoaded().subscribe({ next, error: (e: unknown) => (error = e) });
+
+          failForGood(status);
+
+          expect(next).not.toHaveBeenCalled();
+          expect(error).toMatchObject({ status });
+          expect(service.loadError()).toBe(error);
+          expect(service.isResolved()).toBe(false);
+        },
+      );
+
+      it('does not cache the failure: the next call asks again and can succeed', () => {
+        service.ensureLoaded().subscribe({ error: () => undefined });
+        failForGood(503);
+
+        let emitted: AuthUser | null | undefined;
+        service.ensureLoaded().subscribe((user) => (emitted = user));
+        // Kept until there is an answer, so a page showing the failure does not flicker meanwhile.
+        expect(service.loadError()).not.toBeNull();
+        httpMock.expectOne('/api/auth/me').flush(USER);
+
+        expect(emitted).toEqual(USER);
+        expect(service.isResolved()).toBe(true);
+        expect(service.loadError()).toBeNull();
+      });
+
+      it('treats any other rejection as a failure too, without repeating it', () => {
+        let error: unknown;
+        service.ensureLoaded().subscribe({ error: (e: unknown) => (error = e) });
+
+        fail(403);
+        vi.advanceTimersByTime(4000);
+
+        httpMock.expectNone('/api/auth/me');
+        expect(error).toMatchObject({ status: 403 });
+        expect(service.isResolved()).toBe(false);
+      });
     });
   });
 

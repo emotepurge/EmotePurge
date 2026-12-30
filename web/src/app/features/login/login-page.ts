@@ -164,7 +164,7 @@ export class LoginPage {
    * The signed-in user once /api/auth/me has answered, otherwise null — anonymous visitors and
    * everyone while the answer is pending keep the login button, so the main audience sees neither a
    * wait nor a flicker. The request is not started here: `app-account-menu` in the header calls
-   * `ensureLoaded()` (which does not de-duplicate in-flight requests), this only reads the signals.
+   * `ensureLoaded()`, this only reads the signals.
    * Deliberately no redirect: the scopes below stay readable for a logged-in visitor.
    */
   protected readonly user = computed(() =>

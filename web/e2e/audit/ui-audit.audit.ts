@@ -714,6 +714,18 @@ const SCENARIOS: Scenario[] = [
     },
   },
   {
+    // The retry page that stands in for a guarded page while /api/auth/me fails. A Retry-After
+    // beyond the app's budget ends the attempt at once, so the scenario waits for nothing.
+    slug: 'unavailable',
+    path: '/my-votings',
+    setup: async (page) => {
+      await page.route('**/api/auth/me', (route) =>
+        route.fulfill({ status: 429, headers: { 'Retry-After': '30' }, body: '' }),
+      );
+      await mockLegalAvailability(page, { imprintAvailable: true, privacyAvailable: true });
+    },
+  },
+  {
     // Issue #247: reachable without login, before the Twitch OAuth redirect. Both documents
     // configured so the scenario also proves the footer's two links render correctly here. The
     // audit runs each scenario under both the 'de' and 'en' Playwright projects (browser locale,
