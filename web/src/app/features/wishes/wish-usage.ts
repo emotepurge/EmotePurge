@@ -9,7 +9,10 @@ import type { Wish, WishDetail, WishUsage } from '../../core/wishes/wish.model';
 /** How long a loaded usage value stands (plan 2.4, Sol-R2-P2-6): it hangs on the clock, not the key. */
 export const WISH_USAGE_TTL_MS = 5 * 60_000;
 
-/** After a failed reload (a 429 that is not our own limiter's included) the old value stays and the next attempt is due after this long. */
+/**
+ * After a failed reload the old value stays and the next attempt is due after this long. A 429 that
+ * is not our own limiter's counts as one.
+ */
 export const WISH_USAGE_RETRY_MS = 60_000;
 
 /** A line needs a shape: with one or two points only the numbers speak. */
@@ -17,7 +20,7 @@ const MIN_POINTS_FOR_LINE = 3;
 
 /** What the row may show of a wish's usage. */
 export interface WishUsageBlock {
-  /** `limited`: our API's rate limit refused, the row says "later". `none` is never handed to a row. */
+  /** `limited`: our API's rate limit refused, the row says "later". `none` never reaches a row. */
   readonly state: 'ready' | 'limited';
   readonly usage: WishUsage | null;
 }

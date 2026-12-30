@@ -95,12 +95,12 @@ export interface RestoreQueueEmote extends Omit<DeleteQueueEmote, 'aliases' | 'e
 const DUPLICATE_NOTICE_MS = 4000;
 
 /** Outcome of the closing resync trigger. 'cooldown' is not a failure: the per-channel cooldown
- *  (`resync_cooldown_active`, see `resyncFailureState`) means a sync just ran or is about to — the periodic worker heals the view within its
- *  60s tick either way. `'backendTriggered'` (restore only, active set only since #255, spec
- *  6.4/F15) means the report's own answer named the channel in `resyncTriggered`: the backend
- *  already started the resync, so no request of ours went out — the dock says "being re-synced"
- *  all the same. The import never takes this value; its resync skips such a channel and stays
- *  `'idle'`. */
+ *  (`resync_cooldown_active`, see `resyncFailureState`) means a sync just ran or is about to — the
+ *  periodic worker heals the view within its 60s tick either way. `'backendTriggered'` (restore only,
+ *  active set only since #255, spec 6.4/F15) means the report's own answer named the channel in
+ *  `resyncTriggered`: the backend already started the resync, so no request of ours went out — the
+ *  dock says "being re-synced" all the same. The import never takes this value; its resync skips such
+ *  a channel and stays `'idle'`. */
 export type ResyncTriggerState =
   'idle' | 'pending' | 'succeeded' | 'cooldown' | 'failed' | 'backendTriggered';
 
