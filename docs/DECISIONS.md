@@ -10,6 +10,16 @@ Zwei Dinge sind beim Verschieben hinzugekommen, beide außerhalb des historische
 
 ---
 
+### 2026-12-30 — A 429 is ours only if it carries our error code
+
+**Betrifft:** `web/src/app/core/seven-tv/seven-tv-restore.service.ts` · `web/src/app/core/seven-tv/seven-tv-import.service.ts` · `web/src/app/core/seven-tv/seven-tv-undo.service.ts` · `web/src/app/features/wishes/wish-usage.ts`
+
+A proxy in front of the API can answer 429 with an HTML body and no `Retry-After`. Where the frontend draws a conclusion from a 429 of our own API, it reads the `errorCode` (`apiErrorCode`), never the bare status.
+
+- *Resync after a restore, import or undo:* only `resync_cooldown_active` means "a sync just ran or will run". Any other 429, including our general `rate_limit_exceeded`, is a failed trigger like a 503.
+- *Usage of a wish row:* only `rate_limit_exceeded` replaces the value with "later" for five minutes. Any other 429 keeps the last value and retries after one minute.
+- *Not affected:* places that already treat 429 like 503 (`classifySyncInSetFailure`, the ownership and set reads) or only translate it (`apiErrorTranslationKey`), and every 429 from 7TV, which has its own rules.
+
 ### 2026-12-30 — Only a 401 on `/api/auth/me` means "not signed in"
 
 **Betrifft:** `web/src/app/core/auth/auth.service.ts` · `web/src/app/core/auth/auth-unavailable.ts` · `web/src/app/core/http/retry-transient.ts` · `web/src/app/features/unavailable/unavailable-page.ts` · `web/src/app/shared/ui/account-menu.ts` · `web/src/app/app.config.ts` · `web/src/app/app.routes.ts`

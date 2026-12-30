@@ -4,6 +4,7 @@ import { TranslocoService } from '@jsverse/transloco';
 import { catchError, map, of, retry, switchMap, throwError, timeout, timer } from 'rxjs';
 
 import { ChannelService } from '../channels/channel.service';
+import { apiErrorCode } from '../i18n/api-error';
 import {
   DeleteQueueEmote,
   MAX_AUTOMATIC_SYNC_RETRIES,
@@ -94,7 +95,7 @@ export interface RestoreQueueEmote extends Omit<DeleteQueueEmote, 'aliases' | 'e
 const DUPLICATE_NOTICE_MS = 4000;
 
 /** Outcome of the closing resync trigger. 'cooldown' is not a failure: the per-channel cooldown
- *  (429) means a sync just ran or is about to — the periodic worker heals the view within its
+ *  (`resync_cooldown_active`, see `resyncFailureState`) means a sync just ran or is about to — the periodic worker heals the view within its
  *  60s tick either way. `'backendTriggered'` (restore only, active set only since #255, spec
  *  6.4/F15) means the report's own answer named the channel in `resyncTriggered`: the backend
  *  already started the resync, so no request of ours went out — the dock says "being re-synced"
@@ -102,6 +103,13 @@ const DUPLICATE_NOTICE_MS = 4000;
  *  `'idle'`. */
 export type ResyncTriggerState =
   'idle' | 'pending' | 'succeeded' | 'cooldown' | 'failed' | 'backendTriggered';
+
+/** What a refused resync request means. Only our own error code says "a sync just ran or will run".
+ *  A bare 429 does not: the general rate limit and a proxy in front of the API answer 429 as well,
+ *  and then no sync is on its way — a failure like a 503. */
+export function resyncFailureState(error: HttpErrorResponse): 'cooldown' | 'failed' {
+  return apiErrorCode(error) === 'resync_cooldown_active' ? 'cooldown' : 'failed';
+}
 
 /**
  * Where a restore run goes and whom it tells (spec 6.4, E12, E13, E18) — the first parameter of
@@ -724,9 +732,7 @@ export class SevenTvRestoreService {
     this.channelService.resync(channelName).subscribe({
       next: () => this.patchRun(runId, { resyncTrigger: 'succeeded' }),
       error: (error: HttpErrorResponse) =>
-        // 429 = the per-channel cooldown: a sync just ran or will run — "coming on its own",
-        // reported as such rather than as an error.
-        this.patchRun(runId, { resyncTrigger: error.status === 429 ? 'cooldown' : 'failed' }),
+        this.patchRun(runId, { resyncTrigger: resyncFailureState(error) }),
     });
   }
 

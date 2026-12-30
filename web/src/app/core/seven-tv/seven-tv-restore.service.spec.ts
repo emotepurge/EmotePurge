@@ -888,7 +888,7 @@ describe('SevenTvRestoreService', () => {
       expect(service.resyncTrigger()).toBe('succeeded');
     });
 
-    it('reads a 429 on the fallback resync as cooldown, not as a failure', () => {
+    it('reads our cooldown code on the fallback resync as cooldown, not as a failure', () => {
       runOneRestoreToReport(target({ active: true })).flush(null, {
         status: 403,
         statusText: 'Forbidden',
@@ -898,6 +898,19 @@ describe('SevenTvRestoreService', () => {
         .expectOne(RESYNC_ENDPOINT)
         .flush({ errorCode: 'resync_cooldown_active' }, { status: 429, statusText: 'Too Many' });
       expect(service.resyncTrigger()).toBe('cooldown');
+    });
+
+    it.each([
+      ['a proxy page', '<html>429 Too Many Requests</html>'],
+      ['our general rate limit', { errorCode: 'rate_limit_exceeded' }],
+    ])('reads a 429 with %s as a failed resync', (_label, body) => {
+      runOneRestoreToReport(target({ active: true })).flush(null, {
+        status: 403,
+        statusText: 'Forbidden',
+      });
+
+      httpMock.expectOne(RESYNC_ENDPOINT).flush(body, { status: 429, statusText: 'Too Many' });
+      expect(service.resyncTrigger()).toBe('failed');
     });
 
     it('sends no second fallback resync for a manual retry that fails again', () => {

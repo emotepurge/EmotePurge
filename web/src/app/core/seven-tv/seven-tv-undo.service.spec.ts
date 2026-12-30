@@ -1607,8 +1607,19 @@ describe('SevenTvUndoService', () => {
       runAddOnly('2');
       failForGood(SYNC_RESTORED);
 
-      httpMock.expectOne(RESYNC).flush(null, { status: 429, statusText: 'Too Many Requests' });
+      httpMock
+        .expectOne(RESYNC)
+        .flush({ errorCode: 'resync_cooldown_active' }, { status: 429, statusText: 'Too Many' });
       expect(service.resyncTrigger()).toBe('cooldown');
+    });
+
+    it('reads a 429 without our cooldown code as a failed resync', () => {
+      start([addOnlyRow('2')]);
+      runAddOnly('2');
+      failForGood(SYNC_RESTORED);
+
+      httpMock.expectOne(RESYNC).flush('<html>', { status: 429, statusText: 'Too Many' });
+      expect(service.resyncTrigger()).toBe('failed');
     });
 
     it('does not resync again after a manual retry that fails once more', () => {
