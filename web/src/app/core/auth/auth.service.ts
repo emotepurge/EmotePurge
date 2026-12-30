@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { catchError, Observable, of, shareReplay, tap, throwError } from 'rxjs';
+import { catchError, Observable, of, shareReplay, tap, throwError, timeout } from 'rxjs';
 
 import { retryTransient } from '../http/retry-transient';
 import { isUnknownOutcome } from '../http/unknown-outcome';
@@ -26,6 +26,14 @@ export type DeletionState =
   | { status: 'failed'; errorKey: string }
   | { status: 'unconfirmed' }
   | { status: 'mismatch' };
+
+/**
+ * How long one /api/auth/me request may take. Without a deadline a stalled one would hold every later
+ * navigation too, because they share it. The answer is a few hundred bytes from a server that needs
+ * no third party for it, so 10 s leaves a slow mobile connection plenty of room. It is longer than
+ * `retryTransient`'s window on purpose: a request that ran into it is never repeated on its own.
+ */
+export const ME_TIMEOUT_MS = 10_000;
 
 const RETURN_URL_STORAGE_KEY = 'ep_return_url';
 
@@ -103,6 +111,19 @@ export class AuthService {
     }
 
     this.pendingLoad ??= this.http.get<AuthUser>('/api/auth/me').pipe(
+      timeout({
+        first: ME_TIMEOUT_MS,
+        // Status 0, "the request never reached a server", as in timeoutReportAttempt.
+        with: () =>
+          throwError(
+            () =>
+              new HttpErrorResponse({
+                status: 0,
+                statusText: `No answer within ${ME_TIMEOUT_MS} ms`,
+                url: '/api/auth/me',
+              }),
+          ),
+      }),
       retryTransient(),
       catchError((error: HttpErrorResponse) =>
         error.status === 401 ? of(null) : throwError(() => error),

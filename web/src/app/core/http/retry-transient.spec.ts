@@ -1,5 +1,5 @@
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
-import { defer, Observable, of, throwError } from 'rxjs';
+import { defer, Observable, of, switchMap, throwError, timer } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { retryTransient } from './retry-transient';
@@ -78,7 +78,7 @@ describe('retryTransient', () => {
     expect(seen.value).toBe('ok');
   });
 
-  it('gives up at once when Retry-After asks for longer than the whole budget', () => {
+  it('gives up at once when Retry-After asks for longer than the whole window', () => {
     const seen = run([failure(429, '30'), 'ok']);
 
     expect(seen.error).toBeInstanceOf(HttpErrorResponse);
@@ -86,11 +86,42 @@ describe('retryTransient', () => {
     expect(seen.attempts).toBe(1);
   });
 
-  it('falls back to its own pause for a Retry-After it cannot read as seconds', () => {
-    const seen = run([failure(503, 'Wed, 21 Oct 2026 07:28:00 GMT'), 'ok']);
+  it('reads the date form of Retry-After as well', () => {
+    vi.setSystemTime(new Date('2026-12-30T10:00:00Z'));
+    const short = run([failure(503, 'Wed, 30 Dec 2026 10:00:02 GMT'), 'ok']);
+    const long = run([failure(503, 'Wed, 30 Dec 2026 10:00:30 GMT'), 'ok']);
 
-    vi.advanceTimersByTime(500);
+    expect(long.error).toBeInstanceOf(HttpErrorResponse);
+    vi.advanceTimersByTime(1999);
+    expect(short.attempts).toBe(1);
+    vi.advanceTimersByTime(1);
+    expect(short.value).toBe('ok');
+  });
 
-    expect(seen.value).toBe('ok');
+  it.each(['Wed, 21 Oct 2020 07:28:00 GMT', 'soon'])(
+    'falls back to its own pause for a Retry-After of "%s"',
+    (retryAfter) => {
+      const seen = run([failure(503, retryAfter), 'ok']);
+
+      vi.advanceTimersByTime(500);
+
+      expect(seen.value).toBe('ok');
+    },
+  );
+
+  it('counts the time the attempts themselves took: a slow failure is not repeated', () => {
+    let attempts = 0;
+    let error: unknown;
+    const slow = defer(() => {
+      attempts++;
+      return timer(3600).pipe(switchMap(() => throwError(() => failure(503))));
+    });
+    slow.pipe(retryTransient()).subscribe({ error: (e: unknown) => (error = e) });
+
+    vi.advanceTimersByTime(3600);
+
+    expect(error).toBeInstanceOf(HttpErrorResponse);
+    vi.advanceTimersByTime(60_000);
+    expect(attempts).toBe(1);
   });
 });

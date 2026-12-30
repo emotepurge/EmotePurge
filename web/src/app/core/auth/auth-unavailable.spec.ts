@@ -68,7 +68,10 @@ describe('auth unavailable', () => {
     harness = await RouterTestingHarness.create();
   });
 
-  afterEach(() => httpMock.verify());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    httpMock.verify();
+  });
 
   function text(): string {
     return harness.routeNativeElement?.textContent ?? '';
@@ -125,6 +128,33 @@ describe('auth unavailable', () => {
     harness.detectChanges();
 
     expect(text()).toBe('requested page');
+  });
+
+  it('forwards to the login page like any 401 when the restored entry turns out signed out', async () => {
+    TestBed.inject(Location).go(DEEP_LINK);
+
+    // The router starts a reload with the internal route and the address bar's URL as override.
+    const navigation = TestBed.inject(Router).navigateByUrl(`/${UNAVAILABLE_PATH}`, {
+      browserUrl: DEEP_LINK,
+    });
+    (await meRequest()).flush(null, { status: 401, statusText: 'Unauthorized' });
+    await navigation;
+    harness.detectChanges();
+
+    expect(text()).toBe('login');
+    expect(TestBed.inject(Location).path(true)).toBe('/login');
+    expect(sessionStorage.getItem('ep_return_url')).toBe(DEEP_LINK);
+  });
+
+  it('stays under the requested URL when the retried page fails for another reason', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await openDeepLinkWhileMeFails();
+
+    await harness.navigateByUrl('/broken?q=a');
+
+    expect(text()).toBe('retry page');
+    expect(TestBed.inject(Location).path(true)).toBe('/broken?q=a');
+    expect(console.error).toHaveBeenCalledWith(expect.objectContaining({ message: 'unrelated' }));
   });
 
   it('sends a hand-typed address of the retry page to the overview', async () => {

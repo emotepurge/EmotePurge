@@ -89,7 +89,10 @@ export class UnavailablePage {
     return error ? apiErrorTranslationKey(error) : GENERIC_ERROR_TRANSLATION_KEY;
   });
 
-  /** Opens the requested page again: the address bar still holds its URL, this route is not in it. */
+  /**
+   * Opens the requested page again. The address bar always holds its URL, never this route's:
+   * redirectToUnavailable puts it back after every failed attempt, whatever the failure was.
+   */
   protected async retry(): Promise<void> {
     if (this.retrying()) {
       return;

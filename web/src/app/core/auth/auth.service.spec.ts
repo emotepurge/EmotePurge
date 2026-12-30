@@ -5,7 +5,7 @@ import { Router } from '@angular/router';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthUser } from './auth.model';
-import { AuthService } from './auth.service';
+import { AuthService, ME_TIMEOUT_MS } from './auth.service';
 
 const USER: AuthUser = {
   twitchUserId: '123',
@@ -120,9 +120,10 @@ describe('AuthService', () => {
       }
 
       function failForGood(status: number): void {
-        for (let attempt = 0; attempt < 3; attempt++) {
+        fail(status);
+        for (const pauseMs of [500, 1500]) {
+          vi.advanceTimersByTime(pauseMs);
           fail(status);
-          vi.advanceTimersByTime(4000);
         }
       }
 
@@ -168,6 +169,26 @@ describe('AuthService', () => {
         expect(emitted).toEqual(USER);
         expect(service.isResolved()).toBe(true);
         expect(service.loadError()).toBeNull();
+      });
+
+      it('gives up on a stalled request, once, and lets the next caller start afresh', () => {
+        let error: unknown;
+        service.ensureLoaded().subscribe({ error: (e: unknown) => (error = e) });
+        const stalled = httpMock.expectOne('/api/auth/me');
+
+        vi.advanceTimersByTime(ME_TIMEOUT_MS - 1);
+        expect(error).toBeUndefined();
+        vi.advanceTimersByTime(1);
+
+        expect(stalled.cancelled).toBe(true);
+        expect(error).toMatchObject({ status: 0 }); // the "can't reach the server" message
+        expect(service.loadError()).toBe(error);
+        vi.advanceTimersByTime(60_000);
+        httpMock.expectNone('/api/auth/me');
+
+        service.ensureLoaded().subscribe();
+        httpMock.expectOne('/api/auth/me').flush(USER);
+        expect(service.currentUser()).toEqual(USER);
       });
 
       it('treats any other rejection as a failure too, without repeating it', () => {

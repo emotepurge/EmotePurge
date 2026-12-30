@@ -112,6 +112,59 @@ test.describe('signed-in user while /api/auth/me is throttled', () => {
     await expect(page).toHaveURL(DEEP_LINK);
   });
 
+  test('a reload that finds the session gone is an ordinary redirect to the login', async ({
+    page,
+  }) => {
+    await throttleAuthMe(page, 1, { status: 429, retryAfter: '30' });
+    await page.goto(DEEP_LINK);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(RETRY_PAGE_TITLE);
+
+    await page.unroute('**/api/auth/me');
+    await mockAuthMe(page, null);
+    await page.reload();
+
+    await expect(page.getByRole('button', { name: 'Mit Twitch einloggen' })).toBeVisible();
+    await expect(page).toHaveURL('/login');
+    expect(await page.evaluate(() => sessionStorage.getItem('ep_return_url'))).toBe(DEEP_LINK);
+
+    // The history entry must name the login page as well, not bring the retry page back.
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Mit Twitch einloggen' })).toBeVisible();
+    await expect(page).toHaveURL('/login');
+  });
+
+  for (const recovery of ['retry', 'reload'] as const) {
+    test(`a page whose code does not load on the retry can still be opened by ${recovery}`, async ({
+      page,
+    }) => {
+      const throttle = await throttleAuthMe(page, 1, { status: 429, retryAfter: '30' });
+      await page.goto(DEEP_LINK);
+      const retry = page.getByRole('button', { name: 'Erneut versuchen' });
+      await expect(retry).toBeVisible();
+
+      // /me answers from here on, but the lazy chunks of the page behind it do not arrive.
+      const chunks = '**/chunk-*.js';
+      let blocked = 0;
+      await page.route(chunks, (route) => {
+        blocked++;
+        return route.abort('failed');
+      });
+      await retry.click();
+
+      await expect.poll(() => blocked).toBeGreaterThan(0);
+      await expect(page.getByRole('alert')).toContainText('Etwas ist schiefgelaufen');
+      await expect(retry).toBeEnabled();
+      await expect(page).toHaveURL(DEEP_LINK);
+      expect(throttle.requests).toBe(2);
+
+      await page.unroute(chunks);
+      await (recovery === 'retry' ? retry.click() : page.reload());
+
+      await expect(page.getByRole('link', { name: 'Votings' })).toBeVisible();
+      await expect(page).toHaveURL(DEEP_LINK);
+    });
+  }
+
   test('the overview does not turn into the landing page', async ({ page }) => {
     await throttleAuthMe(page, Infinity, { status: 429, retryAfter: '30' });
 
